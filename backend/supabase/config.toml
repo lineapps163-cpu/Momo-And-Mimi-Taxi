@@ -1,0 +1,16 @@
+project_id = "momo-and-mimi-taxi"
+
+[functions.create-booking]
+verify_jwt = true
+
+[functions.cancel-booking]
+verify_jwt = true
+
+[functions.set-driver-availability]
+verify_jwt = true
+
+[functions.driver-transition]
+verify_jwt = true
+
+[functions.admin-update-driver-status]
+verify_jwt = true
