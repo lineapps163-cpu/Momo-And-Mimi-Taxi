@@ -24,6 +24,7 @@ jobs:
           grep -q 'function public.assign_driver_to_booking' "$migration"
           grep -q 'function public.advance_driver_booking' "$migration"
           grep -q 'function public.set_driver_availability' "$migration"
+          grep -q 'function public.cancel_passenger_booking' "$migration"
       - uses: denoland/setup-deno@v2
         with:
           deno-version: v2.x
