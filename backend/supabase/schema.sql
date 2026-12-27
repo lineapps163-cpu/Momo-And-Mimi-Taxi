@@ -409,6 +409,7 @@ declare
   v_booking public.bookings%rowtype;
   v_driver public.driver_profiles%rowtype;
   v_allowed boolean := false;
+  v_previous_status text;
 begin
   select * into v_booking
   from public.bookings
@@ -441,6 +442,8 @@ begin
     raise exception 'Invalid trip status transition';
   end if;
 
+  v_previous_status := v_booking.status::text;
+
   update public.bookings
   set status = p_next_status,
       trip_started_at = case when p_next_status = 'TRIP_STARTED' then now() else trip_started_at end,
@@ -454,7 +457,7 @@ begin
     p_booking_id,
     p_driver_id,
     p_next_status::text,
-    jsonb_build_object('previous_status', (select b.status::text from public.bookings b where b.id = p_booking_id))
+    jsonb_build_object('previous_status', v_previous_status)
   );
 
   return v_booking;
