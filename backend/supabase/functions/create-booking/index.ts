@@ -85,12 +85,83 @@ Deno.serve(async (request) => {
     return json({ error: "Unable to create booking request" }, 400);
   }
 
-  await admin.from("trip_events").insert({
+  const { error: eventError } = await admin.from("trip_events").insert({
     booking_id: booking.id,
     actor_id: authData.user.id,
     event_type: "BOOKING_REQUESTED",
     details: {},
   });
+  if (eventError) return json({ error: "Booking created, but event logging failed" }, 500);
 
-  return json({ booking });
+  // Dispatch to the nearest recently-seen, approved, online driver.
+  // The database function locks both booking and driver rows and rechecks
+  // eligibility, so concurrent dispatch attempts cannot double-assign a driver.
+  const { data: eligibleDrivers } = await admin
+    .from("driver_profiles")
+    .select("user_id")
+    .eq("review_status", "APPROVED")
+    .eq("is_online", true)
+    .limit(500);
+
+  let assignedBooking: Record<string, unknown> | null = null;
+  if (eligibleDrivers?.length) {
+    const driverIds = eligibleDrivers.map((driver) => driver.user_id);
+    const freshAfter = new Date(Date.now() - 120_000).toISOString();
+    const { data: locations } = await admin
+      .from("driver_locations")
+      .select("driver_id,latitude,longitude,recorded_at")
+      .in("driver_id", driverIds)
+      .gte("recorded_at", freshAfter);
+
+    const distanceKm = (lat1: number, lon1: number, lat2: number, lon2: number) => {
+      const radians = (degrees: number) => degrees * Math.PI / 180;
+      const dLat = radians(lat2 - lat1);
+      const dLon = radians(lon2 - lon1);
+      const a = Math.sin(dLat / 2) ** 2 +
+        Math.cos(radians(lat1)) * Math.cos(radians(lat2)) * Math.sin(dLon / 2) ** 2;
+      return 6371 * 2 * Math.atan2(Math.sqrt(a), Math.sqrt(1 - a));
+    };
+
+    const candidates = (locations ?? [])
+      .map((location) => ({
+        driverId: location.driver_id,
+        distance: distanceKm(
+          body.pickup_lat as number,
+          body.pickup_lng as number,
+          Number(location.latitude),
+          Number(location.longitude),
+        ),
+      }))
+      .filter((candidate) => candidate.distance <= 8)
+      .sort((a, b) => a.distance - b.distance);
+
+    for (const candidate of candidates) {
+      const { data: assigned, error: assignmentError } = await admin.rpc(
+        "assign_driver_to_booking",
+        { p_booking_id: booking.id, p_driver_id: candidate.driverId },
+      );
+      if (!assignmentError && assigned) {
+        assignedBooking = assigned as Record<string, unknown>;
+        break;
+      }
+    }
+  }
+
+  if (!assignedBooking) {
+    await admin.from("bookings")
+      .update({ status: "NO_DRIVER_FOUND", updated_at: new Date().toISOString() })
+      .eq("id", booking.id)
+      .eq("status", "SEARCHING");
+  }
+
+  const { data: finalBooking } = await admin
+    .from("bookings")
+    .select("id,status,driver_id,requested_at,assigned_at")
+    .eq("id", booking.id)
+    .single();
+
+  return json({
+    booking: finalBooking ?? booking,
+    dispatch: assignedBooking ? "DRIVER_ASSIGNED" : "NO_DRIVER_FOUND",
+  });
 });
