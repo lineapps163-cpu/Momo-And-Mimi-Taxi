@@ -89,14 +89,13 @@ jobs:
         shell: bash
         run: |
           "$SDKMANAGER" "platforms;android-35" "build-tools;35.0.0" "platform-tools"
-      - name: Build passenger and driver debug APKs
-        run: gradle :apps:passenger-android:assembleDebug :apps:driver-android:assembleDebug
+      - name: Build the unified passenger and driver debug APK
+        run: gradle :apps:taxi-android:assembleDebug
       - name: Upload debug APKs
         uses: actions/upload-artifact@v4
         with:
-          name: momo-mimi-debug-apks
+          name: momo-mimi-taxi-debug-apk
           path: |
-            apps/passenger-android/build/outputs/apk/debug/*.apk
-            apps/driver-android/build/outputs/apk/debug/*.apk
+            apps/taxi-android/build/outputs/apk/debug/*.apk
           if-no-files-found: error
           retention-days: 7
