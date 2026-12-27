@@ -67,9 +67,8 @@ class MainActivity : ComponentActivity() {
 @Composable
 fun DriverRoot() {
     var session by remember { mutableStateOf<SupabaseClient.Session?>(null) }
-    var demoMode by remember { mutableStateOf(false) }
-    if (session == null && !demoMode) {
-        PhoneAuthScreen(onAuthenticated = { session = it }, onDemo = { demoMode = true })
+    if (session == null) {
+        PhoneAuthScreen(onAuthenticated = { session = it })
     } else {
         DriverApp(session)
     }
@@ -96,7 +95,7 @@ private fun DriverApp(session: SupabaseClient.Session?) {
     suspend fun updateAvailability(online: Boolean) {
         val activeSession = session
         if (activeSession == null) {
-            availabilityMessage = "Demo mode တွင် Online လုပ်၍မရပါ။ အကောင့်အစစ်ဖြင့် ဝင်ပါ။"
+            availabilityMessage = "ယာဉ်မောင်းအဖြစ် Online ဝင်ရန် အကောင့်ဝင်ပါ။"
             return
         }
         availabilityBusy = true
@@ -229,7 +228,7 @@ private fun DriverApp(session: SupabaseClient.Session?) {
                     onAdvanceTrip = { advanceTrip(it) },
                     onToggleOnline = {
                         if (driverOnline) scope.launch { updateAvailability(false) }
-                        else if (session == null) availabilityMessage = "Demo mode တွင် Online လုပ်၍မရပါ။"
+                        else if (session == null) availabilityMessage = "ယာဉ်မောင်းအဖြစ် Online ဝင်ရန် အကောင့်ဝင်ပါ။"
                         else permissionLauncher.launch(arrayOf(Manifest.permission.ACCESS_FINE_LOCATION, Manifest.permission.ACCESS_COARSE_LOCATION))
                     }
                 )
