@@ -30,7 +30,7 @@ npm run dev
 The current admin screen is a UI scaffold. Supabase authentication and live data are not wired up yet. Leave the environment values blank until a project is created and configured.
 
 ## Database
-Review `backend/supabase/schema.sql` before applying it to a new Supabase project. It is a baseline schema, not a deployed database or a versioned Supabase migration yet. Use a Supabase CLI-created migration for production rollout and run database security tests before launch.
+The initial versioned migration is `backend/supabase/migrations/20261227000000_initial_schema.sql`. It is intended only for a new/empty Supabase project; review it and back up/inspect any existing database before applying it. From `backend/supabase`, run `supabase login`, `supabase link --project-ref YOUR_PROJECT_REF`, then `supabase db push`. The adjacent `schema.sql` is a readable bootstrap/reference copy and must be kept synchronized with the migration when the baseline schema changes. This repository migration has not been applied to a live project; run database security and authenticated integration tests before launch.
 
 ## Required external setup before real rides
 - Supabase project URL and publishable/anon client key
