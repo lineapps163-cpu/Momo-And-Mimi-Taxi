@@ -14,3 +14,6 @@ verify_jwt = true
 
 [functions.admin-update-driver-status]
 verify_jwt = true
+
+[functions.update-driver-location]
+verify_jwt = true
