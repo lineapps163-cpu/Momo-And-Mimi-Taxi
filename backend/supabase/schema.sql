@@ -335,38 +335,42 @@ grant all on public.admin_users to service_role;
 create policy "admin_user_read_self" on public.admin_users
   for select to authenticated using (user_id = (select auth.uid()));
 
-create or replace function public.is_admin()
+create schema if not exists private;
+revoke all on schema private from public, anon;
+grant usage on schema private to authenticated, service_role;
+
+create or replace function private.is_admin()
 returns boolean
 language sql
 stable
 security definer
 set search_path = ''
-as $$
+as $
   select exists (
     select 1 from public.admin_users a
     where a.user_id = (select auth.uid())
   );
-$$;
+$;
 
-revoke all on function public.is_admin() from public, anon;
-grant execute on function public.is_admin() to authenticated, service_role;
+revoke all on function private.is_admin() from public, anon;
+grant execute on function private.is_admin() to authenticated, service_role;
 
 -- Admins can read operational data through the authenticated dashboard.
 -- All privileged writes remain behind authenticated Edge Functions.
 create policy "admin_read_profiles" on public.profiles
-  for select to authenticated using ((select public.is_admin()));
+  for select to authenticated using ((select private.is_admin()));
 create policy "admin_read_driver_profiles" on public.driver_profiles
-  for select to authenticated using ((select public.is_admin()));
+  for select to authenticated using ((select private.is_admin()));
 create policy "admin_read_vehicles" on public.vehicles
-  for select to authenticated using ((select public.is_admin()));
+  for select to authenticated using ((select private.is_admin()));
 create policy "admin_read_bookings" on public.bookings
-  for select to authenticated using ((select public.is_admin()));
+  for select to authenticated using ((select private.is_admin()));
 create policy "admin_read_locations" on public.driver_locations
-  for select to authenticated using ((select public.is_admin()));
+  for select to authenticated using ((select private.is_admin()));
 create policy "admin_read_trip_events" on public.trip_events
-  for select to authenticated using ((select public.is_admin()));
+  for select to authenticated using ((select private.is_admin()));
 create policy "admin_read_payments" on public.payments
-  for select to authenticated using ((select public.is_admin()));
+  for select to authenticated using ((select private.is_admin()));
 
 
 -- Enable Supabase Realtime for the admin's operational feed (idempotent).
