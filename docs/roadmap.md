@@ -29,7 +29,7 @@ Legend: **Done** = implemented in source and at least build-checked where applic
 - [x] Driver dashboard, trips, earnings, and profile UI.
 - [x] Approved-driver availability endpoint.
 - [x] Validated driver GPS location endpoint.
-- [x] Server-side trip status transition endpoint.
+- [x] Server-side trip status transition endpoint with atomic database update and audit event.
 - [ ] Driver phone onboarding and verification submission.
 - [ ] Android location permission flow and background-safe GPS updates.
 - [ ] Incoming trip offer, accept/decline timer, navigation hand-off, and earnings detail.
