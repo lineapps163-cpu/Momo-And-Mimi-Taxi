@@ -1,6 +1,9 @@
 package com.momoandmimi.taxi.driver
 
 import com.momoandmimi.taxi.BuildConfig
+import com.google.firebase.messaging.FirebaseMessaging
+import kotlinx.coroutines.tasks.await
+import kotlinx.coroutines.withTimeout
 
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.withContext
@@ -42,6 +45,18 @@ object SupabaseClient {
             if (token.isBlank() || id.isBlank()) Result.Failure("Server မှ Login Session မပြည့်စုံပါ။")
             else Result.Success(Session(token, json.optString("refresh_token").takeIf { it.isNotBlank() }, id, user.optString("phone").ifBlank { phone }))
         } catch (_: Exception) { Result.Failure("Server response ကို ဖတ်မရပါ။") }
+    }
+
+    suspend fun registerDevicePushToken(accessToken: String): Boolean = withContext(Dispatchers.IO) {
+        try {
+            val token = withTimeout(7_000) { FirebaseMessaging.getInstance().token.await() }
+            if (token.isBlank()) return@withContext false
+            val response = request("/functions/v1/register-device-token", JSONObject().put("token", token), accessToken)
+            response.statusCode in 200..299
+        } catch (_: Exception) {
+            // Firebase config or notification permission may not be ready on this device yet.
+            false
+        }
     }
 
     suspend fun invokeFunction(name: String, accessToken: String, payload: JSONObject): Result<JSONObject> = withContext(Dispatchers.IO) {
