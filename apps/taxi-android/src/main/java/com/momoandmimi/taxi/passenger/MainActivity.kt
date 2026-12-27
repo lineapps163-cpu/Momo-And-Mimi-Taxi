@@ -1,5 +1,7 @@
 package com.momoandmimi.taxi.passenger
 
+import com.momoandmimi.taxi.BuildConfig
+
 import android.os.Bundle
 import android.location.Geocoder
 import android.os.Bundle
