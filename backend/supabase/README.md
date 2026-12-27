@@ -18,6 +18,7 @@ This directory contains the baseline PostgreSQL schema and Edge Functions for th
 - Driver approval, booking assignment, booking status, fare fields, and payment writes are server-managed.
 - The atomic `assign_driver_to_booking`, `advance_driver_booking`, `set_driver_availability`, and `cancel_passenger_booking` database functions are callable only by `service_role`.
 - Passenger cancellation locks the booking and commits the status change with its audit event in one transaction.
+- Booking creation writes the request and `BOOKING_REQUESTED` event atomically; unmatched dispatch writes `NO_DRIVER_FOUND` with its event atomically.
 - Driver availability updates lock the driver row and reject going offline during an active trip, serialized against driver assignment.
 - `advance_driver_booking` locks the booking row and commits the trip status change together with its audit event, preventing a successful status update from being left without its corresponding event.
 - Never expose the Supabase service-role/secret key to Android or browser clients.
