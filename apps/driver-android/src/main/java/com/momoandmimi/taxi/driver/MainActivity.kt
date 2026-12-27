@@ -205,6 +205,10 @@ private fun DriverApp(session: SupabaseClient.Session?) {
                     Modifier.padding(padding), onSetup = { showSetup = true },
                     isOnline = driverOnline, busy = availabilityBusy,
                     statusMessage = availabilityMessage,
+                    requests = driverRequests, activeBooking = activeBooking,
+                    requestMessage = requestMessage, tripBusy = tripBusy,
+                    onAcceptBooking = { acceptBooking(it) },
+                    onAdvanceTrip = { advanceTrip(it) },
                     onToggleOnline = {
                         if (driverOnline) scope.launch { updateAvailability(false) }
                         else if (session == null) availabilityMessage = "Demo mode တွင် Online လုပ်၍မရပါ။"
@@ -231,6 +235,9 @@ private fun DriverApp(session: SupabaseClient.Session?) {
 private fun DriverHome(
     modifier: Modifier, onSetup: () -> Unit,
     isOnline: Boolean, busy: Boolean, statusMessage: String?,
+    requests: List<DriverBooking>, activeBooking: DriverBooking?,
+    requestMessage: String?, tripBusy: Boolean,
+    onAcceptBooking: (String) -> Unit, onAdvanceTrip: (String) -> Unit,
     onToggleOnline: () -> Unit
 ) {
     Column(modifier.fillMaxSize().verticalScroll(rememberScrollState()).padding(horizontal = 20.dp)) {
