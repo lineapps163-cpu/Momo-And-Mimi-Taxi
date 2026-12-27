@@ -28,6 +28,25 @@ android.defaultConfig {
     buildConfigField("String", "SUPABASE_ANON_KEY", buildConfigString(supabaseAnonKey))
     buildConfigField("String", "MAPS_API_KEY", buildConfigString(mapsApiKey))
 }
+
+val releaseStoreFile = System.getenv("RELEASE_STORE_FILE")
+val releaseStorePassword = System.getenv("ANDROID_STORE_PASSWORD")
+val releaseKeyAlias = System.getenv("ANDROID_KEY_ALIAS")
+val releaseKeyPassword = System.getenv("ANDROID_KEY_PASSWORD")
+val hasReleaseSigning = listOf(releaseStoreFile, releaseStorePassword, releaseKeyAlias, releaseKeyPassword).all { !it.isNullOrBlank() }
+
+android.buildTypes.getByName("release") {
+    isMinifyEnabled = false
+    if (hasReleaseSigning) {
+        signingConfig = android.signingConfigs.maybeCreate("release").apply {
+            storeFile = file(releaseStoreFile!!)
+            storePassword = releaseStorePassword
+            keyAlias = releaseKeyAlias
+            keyPassword = releaseKeyPassword
+        }
+    }
+}
+
 dependencies {
     implementation(platform("androidx.compose:compose-bom:2024.12.01"))
     implementation("androidx.activity:activity-compose:1.9.3")
