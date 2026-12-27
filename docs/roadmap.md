@@ -20,7 +20,7 @@ Legend: **Done** = implemented in source and at least build-checked where applic
 ## Phase 3 — Passenger experience
 - [x] Passenger home, pickup/destination fields, vehicle selection UI.
 - [x] Activity and profile navigation UI.
-- [x] Authenticated booking creation endpoint.
+- [x] Authenticated booking creation endpoint with atomic request and audit-event creation.
 - [x] Passenger cancellation endpoint with atomic status update and audit event.
 - [ ] Google Maps, GPS pickup pin, places autocomplete, route and ETA.
 - [ ] Server-side fare calculation and booking confirmation UX.
@@ -38,6 +38,7 @@ Legend: **Done** = implemented in source and at least build-checked where applic
 ## Phase 5 — Booking and operations backend
 - [x] Atomic driver assignment database function.
 - [x] Nearest eligible driver matching using fresh location pings (starter 8 km radius).
+- [x] Atomic `NO_DRIVER_FOUND` outcome and audit event.
 - [x] Admin booking/driver reads and Realtime refresh wiring.
 - [ ] Retry worker when no driver is immediately available.
 - [ ] Admin-managed service zones and matching radius.
