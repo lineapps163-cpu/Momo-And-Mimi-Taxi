@@ -281,17 +281,69 @@ private fun DriverHome(
             MetricCard("ယနေ့ဝင်ငွေ", "— MMK", "ငွေစာရင်း မချိတ်ဆက်ရသေး", Modifier.weight(1f))
         }
         Spacer(Modifier.height(20.dp))
-        Text("အနီးအနား ခရီးစဉ်များ", color = Navy, fontSize = 17.sp, fontWeight = FontWeight.Bold)
-        Spacer(Modifier.height(10.dp))
-        Card(shape = RoundedCornerShape(20.dp), colors = CardDefaults.cardColors(containerColor = Color.White)) {
-            Column(Modifier.fillMaxWidth().padding(25.dp), horizontalAlignment = Alignment.CenterHorizontally) {
-                Text("📍", fontSize = 34.sp)
-                Spacer(Modifier.height(8.dp))
-                Text("ခရီးစဉ်အသစ် မရှိသေးပါ", color = Navy, fontSize = 13.sp, fontWeight = FontWeight.Bold)
-                Text("အတည်ပြုပြီး Online ဖြစ်သောအခါ request များကို ဒီမှာပြပါမည်။", color = Muted, fontSize = 10.sp)
+        if (activeBooking != null) {
+            Text("လက်ခံထားသော ခရီးစဉ်", color = Navy, fontSize = 17.sp, fontWeight = FontWeight.Bold)
+            Spacer(Modifier.height(10.dp))
+            Card(shape = RoundedCornerShape(20.dp), colors = CardDefaults.cardColors(containerColor = Color.White)) {
+                Column(Modifier.fillMaxWidth().padding(16.dp), verticalArrangement = Arrangement.spacedBy(8.dp)) {
+                    Text("အခြေအနေ: " + activeBooking.status, color = Coral, fontWeight = FontWeight.Bold, fontSize = 12.sp)
+                    Text("လာယူရန်: " + activeBooking.pickup, color = Navy, fontSize = 12.sp)
+                    Text("သွားရန်: " + activeBooking.destination, color = Navy, fontSize = 12.sp)
+                    val next = when (activeBooking.status) {
+                        "DRIVER_ASSIGNED" -> "DRIVER_ARRIVING"
+                        "DRIVER_ARRIVING" -> "DRIVER_ARRIVED"
+                        "DRIVER_ARRIVED" -> "TRIP_STARTED"
+                        "TRIP_STARTED" -> "TRIP_COMPLETED"
+                        else -> null
+                    }
+                    val label = when (next) {
+                        "DRIVER_ARRIVING" -> "ခရီးသည်ထံ ထွက်ခွာမည်"
+                        "DRIVER_ARRIVED" -> "လာယူမည့်နေရာ ရောက်ပါပြီ"
+                        "TRIP_STARTED" -> "ခရီးစဉ် စတင်မည်"
+                        "TRIP_COMPLETED" -> "ခရီးစဉ် ပြီးဆုံးပြီ"
+                        else -> "ပြီးဆုံး"
+                    }
+                    if (next != null) Button(onClick = { onAdvanceTrip(next) }, enabled = !tripBusy, modifier = Modifier.fillMaxWidth(), colors = ButtonDefaults.buttonColors(containerColor = Coral)) {
+                        if (tripBusy) CircularProgressIndicator(Modifier.size(17.dp), color = Color.White, strokeWidth = 2.dp)
+                        else Text(label, fontWeight = FontWeight.Bold)
+                    }
+                }
+            }
+        } else {
+            Text("အနီးအနား ခရီးစဉ်တောင်းဆိုမှုများ", color = Navy, fontSize = 17.sp, fontWeight = FontWeight.Bold)
+            Spacer(Modifier.height(10.dp))
+            if (requests.isEmpty()) {
+                Card(shape = RoundedCornerShape(20.dp), colors = CardDefaults.cardColors(containerColor = Color.White)) {
+                    Column(Modifier.fillMaxWidth().padding(25.dp), horizontalAlignment = Alignment.CenterHorizontally) {
+                        Text("📍", fontSize = 34.sp)
+                        Spacer(Modifier.height(8.dp))
+                        Text(if (isOnline) "ခရီးစဉ်အသစ် မရှိသေးပါ" else "Online ပြောင်းပြီး Request လက်ခံပါ", color = Navy, fontSize = 13.sp, fontWeight = FontWeight.Bold)
+                        Text(requestMessage ?: "အနီးအနားရှိ ခရီးစဉ်အသစ်များကို ဒီမှာ ပြသပါမည်။", color = Muted, fontSize = 10.sp)
+                    }
+                }
+            } else {
+                requests.forEach { booking ->
+                    Card(shape = RoundedCornerShape(18.dp), colors = CardDefaults.cardColors(containerColor = Color.White)) {
+                        Column(Modifier.fillMaxWidth().padding(15.dp), verticalArrangement = Arrangement.spacedBy(7.dp)) {
+                            Row(verticalAlignment = Alignment.CenterVertically) {
+                                Text("ခရီးစဉ်အသစ်", color = Coral, fontWeight = FontWeight.Bold, fontSize = 12.sp)
+                                Spacer(Modifier.weight(1f))
+                                Text(String.format("%.1f km", booking.distanceKm ?: 0.0), color = Muted, fontSize = 10.sp)
+                            }
+                            Text("လာယူရန်: " + booking.pickup, color = Navy, fontSize = 12.sp)
+                            Text("သွားရန်: " + booking.destination, color = Navy, fontSize = 12.sp)
+                            Button(onClick = { onAcceptBooking(booking.id) }, enabled = !tripBusy, modifier = Modifier.fillMaxWidth(), colors = ButtonDefaults.buttonColors(containerColor = Coral)) {
+                                if (tripBusy) CircularProgressIndicator(Modifier.size(17.dp), color = Color.White, strokeWidth = 2.dp)
+                                else Text("ဒီခရီးစဉ်ကို လက်ခံမယ်", fontWeight = FontWeight.Bold)
+                            }
+                        }
+                    }
+                    Spacer(Modifier.height(9.dp))
+                }
             }
         }
-        Spacer(Modifier.height(22.dp))
+        if (requestMessage != null) Text(requestMessage, color = Muted, fontSize = 10.sp, modifier = Modifier.padding(top = 8.dp))
+                Spacer(Modifier.height(22.dp))
         Text("လုံခြုံစိတ်ချရသော ခရီးစဉ်ဝန်ဆောင်မှု", color = Muted, fontSize = 9.sp, modifier = Modifier.padding(bottom = 20.dp))
     }
 }
