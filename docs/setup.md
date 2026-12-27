@@ -41,3 +41,8 @@ Review `backend/supabase/schema.sql` before applying it to a new Supabase projec
 - Privacy policy, terms, customer support and driver verification process
 
 Do not commit credentials, private keys, signing keys, real driver documents, or production customer data.
+
+
+## Admin Console
+See [Admin Console Setup](admin-console.md) for Supabase email/password access, admin allow-list bootstrap, and Edge Function deployment.
+
