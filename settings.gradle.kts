@@ -15,5 +15,4 @@ dependencyResolutionManagement {
 }
 
 rootProject.name = "MomoAndMimiTaxi"
-include(":apps:passenger-android")
-include(":apps:driver-android")
+include(":apps:taxi-android")

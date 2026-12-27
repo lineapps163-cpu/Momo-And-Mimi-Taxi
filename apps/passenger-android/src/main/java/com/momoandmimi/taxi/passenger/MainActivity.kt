@@ -1,6 +1,14 @@
 package com.momoandmimi.taxi.passenger
 
 import android.os.Bundle
+import android.location.Geocoder
+import androidx.compose.ui.platform.LocalContext
+import kotlinx.coroutines.Dispatchers
+import kotlinx.coroutines.launch
+import kotlinx.coroutines.delay
+import kotlinx.coroutines.withContext
+import org.json.JSONObject
+import java.util.Locale
 import androidx.activity.ComponentActivity
 import androidx.activity.compose.setContent
 import androidx.compose.foundation.Canvas
@@ -31,21 +39,141 @@ private val Lilac = Color(0xFFEDEBFA)
 class MainActivity : ComponentActivity() {
     override fun onCreate(savedInstanceState: Bundle?) {
         super.onCreate(savedInstanceState)
-        setContent { PassengerApp() }
+        setContent { PassengerRoot() }
     }
 }
 
 @Composable
-private fun PassengerApp() {
+private fun PassengerRoot() {
+    var session by remember { mutableStateOf<SupabaseClient.Session?>(null) }
+    var demoMode by remember { mutableStateOf(false) }
+    if (session == null && !demoMode) {
+        PhoneAuthScreen(onAuthenticated = { session = it }, onDemo = { demoMode = true })
+    } else {
+        PassengerApp(session)
+    }
+}
+
+@Composable
+private fun PassengerApp(session: SupabaseClient.Session?) {
+    val context = LocalContext.current
+    val scope = rememberCoroutineScope()
     var tab by remember { mutableIntStateOf(0) }
     var pickup by remember { mutableStateOf("") }
     var destination by remember { mutableStateOf("") }
     var vehicle by remember { mutableStateOf("momo") }
-    var showInfo by remember { mutableStateOf(false) }
+    var bookingBusy by remember { mutableStateOf(false) }
+    var bookingMessage by remember { mutableStateOf<String?>(null) }
+    var bookingId by remember { mutableStateOf<String?>(null) }
+    var bookingStatus by remember { mutableStateOf<String?>(null) }
+
+    suspend fun geocodeAddress(label: String): Pair<Double, Double>? = withContext(Dispatchers.IO) {
+        try {
+            if (!Geocoder.isPresent()) return@withContext null
+            @Suppress("DEPRECATION")
+            val results = Geocoder(context, Locale.getDefault()).getFromLocationName(label, 1)
+            val first = results?.firstOrNull() ?: return@withContext null
+            Pair(first.latitude, first.longitude)
+        } catch (_: Exception) { null }
+    }
+
+    fun requestBooking() {
+        if (session == null) {
+            bookingMessage = "ကားအမှန်တကယ်ခေါ်ရန် ဖုန်း OTP ဖြင့် အကောင့်ဝင်ပါ။ Demo Mode တွင် Booking မတင်နိုင်ပါ။"
+            return
+        }
+        if (pickup.isBlank() || destination.isBlank()) {
+            bookingMessage = "လာယူမည့်နေရာနှင့် သွားမည့်နေရာ နှစ်ခုလုံးဖြည့်ပါ။"
+            return
+        }
+        scope.launch {
+            bookingBusy = true
+            bookingMessage = "နေရာလိပ်စာများကို တည်နေရာအဖြစ် စစ်ဆေးနေသည်…"
+            val pickupPoint = geocodeAddress(pickup)
+            val destinationPoint = geocodeAddress(destination)
+            if (pickupPoint == null || destinationPoint == null) {
+                bookingMessage = "လိပ်စာတည်နေရာ မတွေ့ပါ။ ရပ်ကွက်၊ လမ်းအမည်နှင့် မြို့အမည်ပါအောင် ပြန်ဖြည့်ပါ။"
+                bookingBusy = false
+                return@launch
+            }
+            val payload = JSONObject()
+                .put("pickup_label", pickup.trim())
+                .put("pickup_lat", pickupPoint.first)
+                .put("pickup_lng", pickupPoint.second)
+                .put("destination_label", destination.trim())
+                .put("destination_lat", destinationPoint.first)
+                .put("destination_lng", destinationPoint.second)
+            when (val result = SupabaseClient.invokeFunction("create-booking", session.accessToken, payload)) {
+                is SupabaseClient.Result.Success -> {
+                    val booking = result.value.optJSONObject("booking")
+                    bookingId = booking?.optString("id")?.takeIf { !it.isNullOrBlank() }
+                    bookingStatus = booking?.optString("status") ?: "SEARCHING"
+                    bookingMessage = if (bookingId != null) "ကားခေါ်ဆိုမှု ပို့ပြီးပါပြီ။ အနီးအနား ယာဉ်မောင်းတစ်ဦးက လက်ခံရန် စောင့်နေပါသည်။"
+                        else "Booking ပို့ပြီးပါပြီ။ ခရီးစဉ်အခြေအနေကို ပြန်စစ်ပါ။"
+                }
+                is SupabaseClient.Result.Failure -> bookingMessage = "Booking မအောင်မြင်ပါ: " + result.message
+            }
+            bookingBusy = false
+        }
+    }
+
+    fun cancelBooking() {
+        val activeId = bookingId ?: return
+        val activeSession = session ?: return
+        scope.launch {
+            bookingBusy = true
+            when (val result = SupabaseClient.invokeFunction("cancel-booking", activeSession.accessToken, JSONObject().put("booking_id", activeId))) {
+                is SupabaseClient.Result.Success -> {
+                    bookingStatus = result.value.optJSONObject("booking")?.optString("status") ?: "CANCELLED"
+                    bookingMessage = "Booking ကို ပယ်ဖျက်ပြီးပါပြီ။"
+                    bookingId = null
+                }
+                is SupabaseClient.Result.Failure -> bookingMessage = "ပယ်ဖျက်၍မရပါ: " + result.message
+            }
+            bookingBusy = false
+        }
+    }
+
+    LaunchedEffect(bookingId, session?.accessToken) {
+        val activeId = bookingId
+        val activeSession = session
+        if (activeId != null && activeSession != null) {
+            while (true) {
+                when (val result = SupabaseClient.invokeFunction(
+                    "get-passenger-booking", activeSession.accessToken,
+                    JSONObject().put("booking_id", activeId)
+                )) {
+                    is SupabaseClient.Result.Success -> {
+                        val booking = result.value.optJSONObject("booking")
+                        val latestStatus = booking?.optString("status")
+                        if (!latestStatus.isNullOrBlank() && latestStatus != bookingStatus) {
+                            bookingStatus = latestStatus
+                            bookingMessage = when (latestStatus) {
+                                "DRIVER_ASSIGNED" -> "ယာဉ်မောင်းတစ်ဦးက ခရီးစဉ်ကို လက်ခံပြီးပါပြီ။"
+                                "DRIVER_ARRIVING" -> "ယာဉ်မောင်း သင့်ထံ လာနေပါပြီ။"
+                                "DRIVER_ARRIVED" -> "ယာဉ်မောင်း လာယူမည့်နေရာသို့ ရောက်ရှိပါပြီ။"
+                                "TRIP_STARTED" -> "ခရီးစဉ် စတင်နေပါပြီ။"
+                                "TRIP_COMPLETED" -> "ခရီးစဉ် ပြီးဆုံးပါပြီ။"
+                                "NO_DRIVER_FOUND" -> "လက်ရှိတွင် အနီးအနား ယာဉ်မောင်း မတွေ့ပါ။"
+                                "CANCELLED" -> "Booking ကို ပယ်ဖျက်ပြီးပါပြီ။"
+                                else -> "ယာဉ်မောင်းတစ်ဦး လက်ခံရန် စောင့်နေပါသည်။"
+                            }
+                        }
+                        if (latestStatus == "TRIP_COMPLETED" || latestStatus == "NO_DRIVER_FOUND" || latestStatus == "CANCELLED") {
+                            bookingId = null
+                            break
+                        }
+                    }
+                    is SupabaseClient.Result.Failure -> bookingMessage = "ခရီးစဉ်အခြေအနေ ပြန်စစ်မရပါ: " + result.message
+                }
+                delay(8_000)
+            }
+        }
+    }
+
     MaterialTheme(colorScheme = lightColorScheme(primary = Coral, background = Cream, surface = Color.White)) {
         Scaffold(
             containerColor = Cream,
-            snackbarHost = { if (showInfo) SnackbarHost(remember { SnackbarHostState() }) },
             bottomBar = {
                 NavigationBar(containerColor = Color.White, tonalElevation = 8.dp) {
                     listOf("ပင်မ", "ခရီးစဉ်", "အကောင့်").forEachIndexed { index, label ->
@@ -66,19 +194,14 @@ private fun PassengerApp() {
                     pickup = pickup, onPickup = { pickup = it },
                     destination = destination, onDestination = { destination = it },
                     vehicle = vehicle, onVehicle = { vehicle = it },
-                    onRequest = { showInfo = true }
+                    onRequest = { requestBooking() },
+                    bookingBusy = bookingBusy, bookingMessage = bookingMessage,
+                    bookingId = bookingId, bookingStatus = bookingStatus,
+                    onCancelBooking = { cancelBooking() }
                 )
                 1 -> PassengerActivity(Modifier.padding(padding))
                 else -> PassengerProfile(Modifier.padding(padding))
             }
-        }
-        if (showInfo) {
-            AlertDialog(
-                onDismissRequest = { showInfo = false },
-                title = { Text("Booking စနစ် မချိတ်ဆက်ရသေးပါ", fontWeight = FontWeight.Bold) },
-                text = { Text("ခရီးစဉ်အမှန်တကယ် ခေါ်ယူနိုင်ရန် ဖုန်းအကောင့်ဝင်ခြင်း၊ မြေပုံနှင့် Booking Server ကို ချိတ်ဆက်ရန် လိုအပ်ပါသည်။") },
-                confirmButton = { TextButton(onClick = { showInfo = false }) { Text("နားလည်ပါပြီ") } }
-            )
         }
     }
 }
@@ -92,7 +215,12 @@ private fun PassengerHome(
     onDestination: (String) -> Unit,
     vehicle: String,
     onVehicle: (String) -> Unit,
-    onRequest: () -> Unit
+    onRequest: () -> Unit,
+    bookingBusy: Boolean,
+    bookingMessage: String?,
+    bookingId: String?,
+    bookingStatus: String?,
+    onCancelBooking: () -> Unit
 ) {
     Column(modifier.fillMaxSize().verticalScroll(rememberScrollState()).padding(horizontal = 20.dp)) {
         Spacer(Modifier.height(18.dp))
@@ -144,11 +272,27 @@ private fun PassengerHome(
         Spacer(Modifier.height(17.dp))
         Button(
             onClick = onRequest,
+            enabled = !bookingBusy && bookingId == null,
             modifier = Modifier.fillMaxWidth().height(55.dp),
             shape = RoundedCornerShape(16.dp),
             colors = ButtonDefaults.buttonColors(containerColor = Coral)
-        ) { Text("ကားခေါ်မယ်  →", fontSize = 16.sp, fontWeight = FontWeight.Bold) }
-        Text("ခန့်မှန်းဈေးနှုန်းများသာ · တကယ့်ခရီးစဉ်အတွက် Backend ချိတ်ဆက်ရန်လိုအပ်သည်", color = Muted, fontSize = 9.sp, modifier = Modifier.padding(top = 9.dp, bottom = 22.dp))
+        ) {
+            if (bookingBusy) CircularProgressIndicator(Modifier.size(19.dp), color = Color.White, strokeWidth = 2.dp)
+            else Text("ကားခေါ်မယ်  →", fontSize = 16.sp, fontWeight = FontWeight.Bold)
+        }
+        if (bookingMessage != null) {
+            Card(shape = RoundedCornerShape(14.dp), colors = CardDefaults.cardColors(containerColor = Color.White)) {
+                Column(Modifier.fillMaxWidth().padding(13.dp)) {
+                    Text(bookingMessage, color = Ink, fontSize = 11.sp, lineHeight = 17.sp)
+                    if (bookingId != null) {
+                        Text("Booking: " + bookingId, color = Muted, fontSize = 9.sp)
+                        Text("အခြေအနေ: " + (bookingStatus ?: "SEARCHING"), color = Coral, fontSize = 11.sp, fontWeight = FontWeight.Bold)
+                        TextButton(onClick = onCancelBooking, enabled = !bookingBusy) { Text("Booking ပယ်ဖျက်ရန်", color = Coral) }
+                    }
+                }
+            }
+        }
+        Text("လိပ်စာများကို တည်နေရာအဖြစ် စစ်ဆေးပြီး အနီးအနား Online ယာဉ်မောင်းများထံ ပို့ပါမည်။", color = Muted, fontSize = 9.sp, modifier = Modifier.padding(top = 9.dp, bottom = 22.dp))
     }
 }
 
@@ -181,9 +325,9 @@ private fun MapPreview() {
             Row(Modifier.align(Alignment.TopStart).padding(13.dp).clip(RoundedCornerShape(99.dp)).background(Color.White.copy(alpha = .92f)).padding(horizontal = 10.dp, vertical = 7.dp), verticalAlignment = Alignment.CenterVertically) {
                 Box(Modifier.size(6.dp).clip(CircleShape).background(Color(0xFF42A987)))
                 Spacer(Modifier.width(6.dp))
-                Text("မြေပုံ Preview", color = Ink, fontSize = 10.sp, fontWeight = FontWeight.Bold)
+                Text("လမ်းကြောင်း Preview · Demo", color = Ink, fontSize = 10.sp, fontWeight = FontWeight.Bold)
             }
-            Text("GPS / Google Maps ချိတ်ဆက်ရန်", Modifier.align(Alignment.BottomEnd).padding(12.dp), color = Color(0xFF66677D), fontSize = 9.sp)
+            Text("လိပ်စာမှ တည်နေရာရှာဖွေမည်", Modifier.align(Alignment.BottomEnd).padding(12.dp), color = Color(0xFF66677D), fontSize = 9.sp)
         }
     }
 }

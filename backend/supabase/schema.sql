@@ -127,6 +127,16 @@ create table public.payments (
   created_at timestamptz not null default now()
 );
 
+create table public.device_push_tokens (
+  id uuid primary key default gen_random_uuid(),
+  user_id uuid not null references auth.users(id) on delete cascade,
+  token text not null unique check (char_length(token) between 32 and 4096),
+  platform text not null default 'android' check (platform in ('android')),
+  created_at timestamptz not null default now(),
+  updated_at timestamptz not null default now()
+);
+create index device_push_tokens_user_idx on public.device_push_tokens(user_id);
+
 create index bookings_passenger_created_idx on public.bookings(passenger_id, created_at desc);
 create index bookings_driver_status_idx on public.bookings(driver_id, status);
 create index bookings_searching_idx on public.bookings(status, requested_at) where status = 'SEARCHING';
@@ -143,6 +153,7 @@ alter table public.bookings enable row level security;
 alter table public.driver_locations enable row level security;
 alter table public.trip_events enable row level security;
 alter table public.payments enable row level security;
+alter table public.device_push_tokens enable row level security;
 
 -- Explicit grants: no anonymous access. RLS policies below restrict rows.
 revoke all on all tables in schema public from anon, authenticated;
@@ -160,12 +171,13 @@ grant insert (
 ) on public.bookings to authenticated;
 grant select, insert, update on public.driver_locations to authenticated;
 grant select on public.trip_events to authenticated;
--- Payment writes are intentionally server-only in the initial release.
+-- Payment writes and push-token writes are intentionally server-only in the initial release.
 grant select on public.payments to authenticated;
+revoke all on public.device_push_tokens from anon, authenticated;
 -- Edge Functions use the server-only service role for privileged operations.
 grant all on public.profiles, public.driver_profiles, public.vehicles,
   public.service_zones, public.fare_rules, public.bookings,
-  public.driver_locations, public.trip_events, public.payments
+  public.driver_locations, public.trip_events, public.payments, public.device_push_tokens
   to service_role;
 
 create policy "profile_read_self" on public.profiles
@@ -335,38 +347,42 @@ grant all on public.admin_users to service_role;
 create policy "admin_user_read_self" on public.admin_users
   for select to authenticated using (user_id = (select auth.uid()));
 
-create or replace function public.is_admin()
+create schema if not exists private;
+revoke all on schema private from public, anon;
+grant usage on schema private to authenticated, service_role;
+
+create or replace function private.is_admin()
 returns boolean
 language sql
 stable
 security definer
 set search_path = ''
-as $$
+as $
   select exists (
     select 1 from public.admin_users a
     where a.user_id = (select auth.uid())
   );
-$$;
+$;
 
-revoke all on function public.is_admin() from public, anon;
-grant execute on function public.is_admin() to authenticated, service_role;
+revoke all on function private.is_admin() from public, anon;
+grant execute on function private.is_admin() to authenticated, service_role;
 
 -- Admins can read operational data through the authenticated dashboard.
 -- All privileged writes remain behind authenticated Edge Functions.
 create policy "admin_read_profiles" on public.profiles
-  for select to authenticated using ((select public.is_admin()));
+  for select to authenticated using ((select private.is_admin()));
 create policy "admin_read_driver_profiles" on public.driver_profiles
-  for select to authenticated using ((select public.is_admin()));
+  for select to authenticated using ((select private.is_admin()));
 create policy "admin_read_vehicles" on public.vehicles
-  for select to authenticated using ((select public.is_admin()));
+  for select to authenticated using ((select private.is_admin()));
 create policy "admin_read_bookings" on public.bookings
-  for select to authenticated using ((select public.is_admin()));
+  for select to authenticated using ((select private.is_admin()));
 create policy "admin_read_locations" on public.driver_locations
-  for select to authenticated using ((select public.is_admin()));
+  for select to authenticated using ((select private.is_admin()));
 create policy "admin_read_trip_events" on public.trip_events
-  for select to authenticated using ((select public.is_admin()));
+  for select to authenticated using ((select private.is_admin()));
 create policy "admin_read_payments" on public.payments
-  for select to authenticated using ((select public.is_admin()));
+  for select to authenticated using ((select private.is_admin()));
 
 
 -- Enable Supabase Realtime for the admin's operational feed (idempotent).
@@ -719,3 +735,26 @@ $$;
 
 revoke all on function public.upsert_driver_location(uuid, double precision, double precision, real, real) from public, anon, authenticated;
 grant execute on function public.upsert_driver_location(uuid, double precision, double precision, real, real) to service_role;
+
+
+-- Create an application profile whenever Supabase Auth creates a user.
+create or replace function public.handle_new_auth_user()
+returns trigger
+language plpgsql
+security definer
+set search_path = ''
+as $$
+begin
+  insert into public.profiles (id, phone_e164)
+  values (new.id, new.phone)
+  on conflict (id) do nothing;
+  return new;
+end;
+$$;
+
+revoke all on function public.handle_new_auth_user() from public, anon, authenticated;
+
+drop trigger if exists on_auth_user_created_profile on auth.users;
+create trigger on_auth_user_created_profile
+after insert on auth.users
+for each row execute function public.handle_new_auth_user();

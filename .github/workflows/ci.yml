@@ -89,14 +89,51 @@ jobs:
         shell: bash
         run: |
           "$SDKMANAGER" "platforms;android-35" "build-tools;35.0.0" "platform-tools"
-      - name: Build passenger and driver debug APKs
-        run: gradle :apps:passenger-android:assembleDebug :apps:driver-android:assembleDebug
+      - name: Configure Firebase Android app (optional secret)
+        env:
+          FIREBASE_GOOGLE_SERVICES_JSON_BASE64: ${{ secrets.FIREBASE_GOOGLE_SERVICES_JSON_BASE64 }}
+        run: |
+          if [ -n "$FIREBASE_GOOGLE_SERVICES_JSON_BASE64" ]; then
+            echo "$FIREBASE_GOOGLE_SERVICES_JSON_BASE64" | base64 --decode > apps/taxi-android/google-services.json
+          else
+            echo "Firebase config not supplied; FCM runtime will remain inactive."
+          fi
+      - name: Build the unified passenger and driver debug APK
+        run: gradle :apps:taxi-android:assembleDebug
+        env:
+          MAPS_API_KEY: ${{ secrets.MAPS_API_KEY }}
+      - name: Prepare Android release signing (optional secrets)
+        env:
+          ANDROID_KEYSTORE_BASE64: ${{ secrets.ANDROID_KEYSTORE_BASE64 }}
+          ANDROID_KEY_ALIAS: ${{ secrets.ANDROID_KEY_ALIAS }}
+          ANDROID_KEY_PASSWORD: ${{ secrets.ANDROID_KEY_PASSWORD }}
+          ANDROID_STORE_PASSWORD: ${{ secrets.ANDROID_STORE_PASSWORD }}
+        run: |
+          if [ -n "$ANDROID_KEYSTORE_BASE64" ] && [ -n "$ANDROID_KEY_ALIAS" ] && [ -n "$ANDROID_KEY_PASSWORD" ] && [ -n "$ANDROID_STORE_PASSWORD" ]; then
+            echo "$ANDROID_KEYSTORE_BASE64" | base64 --decode > "$RUNNER_TEMP/momo-mimi-release.keystore"
+            echo "RELEASE_STORE_FILE=$RUNNER_TEMP/momo-mimi-release.keystore" >> "$GITHUB_ENV"
+            echo "ANDROID_KEY_ALIAS=$ANDROID_KEY_ALIAS" >> "$GITHUB_ENV"
+            echo "ANDROID_KEY_PASSWORD=$ANDROID_KEY_PASSWORD" >> "$GITHUB_ENV"
+            echo "ANDROID_STORE_PASSWORD=$ANDROID_STORE_PASSWORD" >> "$GITHUB_ENV"
+          else
+            echo "Release signing secrets not supplied; release APK will be unsigned."
+          fi
+      - name: Build release APK (signed when signing secrets are configured)
+        run: gradle :apps:taxi-android:assembleRelease
+        env:
+          MAPS_API_KEY: ${{ secrets.MAPS_API_KEY }}
+      - name: Upload release APK
+        uses: actions/upload-artifact@v4
+        with:
+          name: momo-mimi-taxi-release-apk
+          path: apps/taxi-android/build/outputs/apk/release/*.apk
+          if-no-files-found: error
+          retention-days: 7
       - name: Upload debug APKs
         uses: actions/upload-artifact@v4
         with:
-          name: momo-mimi-debug-apks
+          name: momo-mimi-taxi-debug-apk
           path: |
-            apps/passenger-android/build/outputs/apk/debug/*.apk
-            apps/driver-android/build/outputs/apk/debug/*.apk
+            apps/taxi-android/build/outputs/apk/debug/*.apk
           if-no-files-found: error
           retention-days: 7
