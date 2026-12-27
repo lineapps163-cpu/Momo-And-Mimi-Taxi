@@ -22,11 +22,13 @@ An Auth account alone does not grant admin access. The `admin_users` allow-list 
 
 ## 3. Apply the database and deploy functions
 
-Review and apply `backend/supabase/schema.sql` to a new/empty Supabase project. Then deploy the Edge Functions with the Supabase CLI:
+Review and run `backend/supabase/schema.sql` in the SQL Editor of a new/empty Supabase project. Do not run it against a project that already has these tables.
+
+Then deploy the Edge Functions from the backend directory:
 
 ```bash
+cd backend/supabase
 supabase link --project-ref YOUR_PROJECT_REF
-supabase db push
 supabase functions deploy admin-update-driver-status
 supabase functions deploy create-booking
 supabase functions deploy cancel-booking
@@ -34,6 +36,8 @@ supabase functions deploy set-driver-availability
 supabase functions deploy driver-transition
 supabase functions deploy update-driver-location
 ```
+
+The current schema is a bootstrap SQL file, not yet a versioned migration. Do not run `supabase db push` until the schema has been converted into the project's migration history.
 
 Set function secrets in the Supabase project:
 - `APP_ALLOWED_ORIGIN`: exact deployed admin website origin, e.g. `https://admin.example.com`
