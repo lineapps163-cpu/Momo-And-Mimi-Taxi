@@ -32,6 +32,7 @@ supabase functions deploy create-booking
 supabase functions deploy cancel-booking
 supabase functions deploy set-driver-availability
 supabase functions deploy driver-transition
+supabase functions deploy update-driver-location
 ```
 
 Set function secrets in the Supabase project:
