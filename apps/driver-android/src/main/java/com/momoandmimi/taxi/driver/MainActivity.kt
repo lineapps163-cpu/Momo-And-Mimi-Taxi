@@ -82,6 +82,10 @@ private fun DriverApp(session: SupabaseClient.Session?) {
     var driverOnline by remember { mutableStateOf(false) }
     var availabilityBusy by remember { mutableStateOf(false) }
     var availabilityMessage by remember { mutableStateOf<String?>(null) }
+    var driverRequests by remember { mutableStateOf<List<DriverBooking>>(emptyList()) }
+    var activeBooking by remember { mutableStateOf<DriverBooking?>(null) }
+    var requestMessage by remember { mutableStateOf<String?>(null) }
+    var tripBusy by remember { mutableStateOf(false) }
 
     fun startLocationService() {
         val intent = Intent(context, DriverLocationService::class.java)
@@ -118,6 +122,63 @@ private fun DriverApp(session: SupabaseClient.Session?) {
             scope.launch { updateAvailability(true) }
         } else {
             availabilityMessage = "GPS အသုံးပြုခွင့် မပေးထားပါ။ Online မလုပ်နိုင်ပါ။"
+        }
+    }
+
+
+    LaunchedEffect(driverOnline, session?.accessToken) {
+        val activeSession = session
+        if (driverOnline && activeSession != null) {
+            while (true) {
+                when (val result = SupabaseClient.invokeFunction("get-driver-requests", activeSession.accessToken, JSONObject())) {
+                    is SupabaseClient.Result.Success -> {
+                        val array = result.value.optJSONArray("requests")
+                        driverRequests = buildList {
+                            if (array != null) for (index in 0 until array.length()) {
+                                parseDriverBooking(array.optJSONObject(index))?.let { add(it) }
+                            }
+                        }
+                        activeBooking = parseDriverBooking(result.value.optJSONObject("active_booking"))
+                        requestMessage = result.value.optString("message").takeIf { it.isNotBlank() && it != "null" }
+                    }
+                    is SupabaseClient.Result.Failure -> requestMessage = "Request စစ်ဆေးမှု: " + result.message
+                }
+                delay(8_000)
+            }
+        } else {
+            driverRequests = emptyList()
+        }
+    }
+
+    fun acceptBooking(bookingId: String) {
+        val activeSession = session ?: return
+        scope.launch {
+            tripBusy = true
+            when (val result = SupabaseClient.invokeFunction("accept-driver-booking", activeSession.accessToken, JSONObject().put("booking_id", bookingId))) {
+                is SupabaseClient.Result.Success -> {
+                    activeBooking = parseDriverBooking(result.value.optJSONObject("booking"))
+                    driverRequests = driverRequests.filterNot { it.id == bookingId }
+                    requestMessage = "ခရီးစဉ်ကို လက်ခံပြီးပါပြီ။"
+                }
+                is SupabaseClient.Result.Failure -> requestMessage = "လက်ခံ၍မရပါ: " + result.message
+            }
+            tripBusy = false
+        }
+    }
+
+    fun advanceTrip(nextStatus: String) {
+        val activeSession = session ?: return
+        val booking = activeBooking ?: return
+        scope.launch {
+            tripBusy = true
+            when (val result = SupabaseClient.invokeFunction("driver-transition", activeSession.accessToken, JSONObject().put("booking_id", booking.id).put("next_status", nextStatus))) {
+                is SupabaseClient.Result.Success -> {
+                    activeBooking = parseDriverBooking(result.value.optJSONObject("booking"))
+                    if (nextStatus == "TRIP_COMPLETED") requestMessage = "ခရီးစဉ် ပြီးဆုံးပါပြီ။"
+                }
+                is SupabaseClient.Result.Failure -> requestMessage = "အခြေအနေပြောင်း၍မရပါ: " + result.message
+            }
+            tripBusy = false
         }
     }
 
