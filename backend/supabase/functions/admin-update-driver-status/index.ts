@@ -41,13 +41,15 @@ Deno.serve(async (request) => {
     return json({ error: "Valid driver_id and review_status are required" }, 400);
   }
 
+  const driverUpdate: Record<string, unknown> = {
+    review_status: body.review_status,
+    updated_at: new Date().toISOString(),
+  };
+  if (body.review_status !== "APPROVED") driverUpdate.is_online = false;
+
   const { data: updated, error: updateError } = await admin
     .from("driver_profiles")
-    .update({
-      review_status: body.review_status,
-      is_online: body.review_status === "APPROVED" ? undefined : false,
-      updated_at: new Date().toISOString(),
-    })
+    .update(driverUpdate)
     .eq("user_id", body.driver_id)
     .select("user_id,review_status,is_online,updated_at")
     .maybeSingle();
