@@ -1,0 +1,30 @@
+# Secrets and local environment
+.env
+.env.*
+!.env.example
+**/local.properties
+**/secrets.properties
+*.jks
+*.keystore
+service-account*.json
+
+# Android / Gradle
+.gradle/
+**/build/
+**/.idea/
+*.iml
+local.properties
+captures/
+.externalNativeBuild/
+.cxx/
+
+# Node / Next.js
+node_modules/
+.next/
+out/
+dist/
+.turbo/
+coverage/
+
+# Supabase local state
+.supabase/
