@@ -64,8 +64,8 @@ Deno.serve(async (request) => {
     auth: { persistSession: false, autoRefreshToken: false },
   });
 
-  // This endpoint records a request only. Fare calculation and atomic driver
-  // dispatch must be completed by trusted server logic before production launch.
+  // Fare/ETA are not calculated here yet. Driver matching below uses a recent
+  // GPS ping and the database's atomic assignment function.
   const { data: booking, error: insertError } = await admin
     .from("bookings")
     .insert({
@@ -96,22 +96,30 @@ Deno.serve(async (request) => {
   // Dispatch to the nearest recently-seen, approved, online driver.
   // The database function locks both booking and driver rows and rechecks
   // eligibility, so concurrent dispatch attempts cannot double-assign a driver.
-  const { data: eligibleDrivers } = await admin
+  const { data: eligibleDrivers, error: eligibleError } = await admin
     .from("driver_profiles")
     .select("user_id")
     .eq("review_status", "APPROVED")
     .eq("is_online", true)
     .limit(500);
 
+  if (eligibleError) {
+    return json({ booking, dispatch: "PENDING", message: "Driver matching is temporarily unavailable." }, 202);
+  }
+
   let assignedBooking: Record<string, unknown> | null = null;
   if (eligibleDrivers?.length) {
     const driverIds = eligibleDrivers.map((driver) => driver.user_id);
     const freshAfter = new Date(Date.now() - 120_000).toISOString();
-    const { data: locations } = await admin
+    const { data: locations, error: locationsError } = await admin
       .from("driver_locations")
       .select("driver_id,latitude,longitude,recorded_at")
       .in("driver_id", driverIds)
       .gte("recorded_at", freshAfter);
+
+    if (locationsError) {
+      return json({ booking, dispatch: "PENDING", message: "Driver location lookup is temporarily unavailable." }, 202);
+    }
 
     const distanceKm = (lat1: number, lon1: number, lat2: number, lon2: number) => {
       const radians = (degrees: number) => degrees * Math.PI / 180;
