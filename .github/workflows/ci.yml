@@ -8,6 +8,20 @@ on:
   workflow_dispatch:
 
 jobs:
+  backend-check:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+      - uses: denoland/setup-deno@v2
+        with:
+          deno-version: v2.x
+      - name: Type-check Supabase Edge Functions
+        shell: bash
+        run: |
+          while IFS= read -r -d '' file; do
+            deno check "$file"
+          done < <(find backend/supabase/functions -name 'index.ts' -print0)
+
   admin-build:
     runs-on: ubuntu-latest
     defaults:
