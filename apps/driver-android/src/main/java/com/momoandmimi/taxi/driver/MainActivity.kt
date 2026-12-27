@@ -1,6 +1,16 @@
 package com.momoandmimi.taxi.driver
 
 import android.os.Bundle
+import android.content.Context
+import android.content.Intent
+import android.content.pm.PackageManager
+import android.Manifest
+import android.os.Build
+import androidx.activity.compose.rememberLauncherForActivityResult
+import androidx.activity.result.contract.ActivityResultContracts
+import androidx.compose.ui.platform.LocalContext
+import kotlinx.coroutines.launch
+import org.json.JSONObject
 import androidx.activity.ComponentActivity
 import androidx.activity.compose.setContent
 import androidx.compose.foundation.background
@@ -39,12 +49,56 @@ private fun DriverRoot() {
     if (session == null && !demoMode) {
         PhoneAuthScreen(onAuthenticated = { session = it }, onDemo = { demoMode = true })
     } else {
-        DriverApp()
+        DriverApp(session)
     }
 }
 
 @Composable
-private fun DriverApp() {
+private fun DriverApp(session: SupabaseClient.Session?) {
+    val context = LocalContext.current
+    val scope = rememberCoroutineScope()
+    var driverOnline by remember { mutableStateOf(false) }
+    var availabilityBusy by remember { mutableStateOf(false) }
+    var availabilityMessage by remember { mutableStateOf<String?>(null) }
+
+    fun startLocationService() {
+        val intent = Intent(context, DriverLocationService::class.java)
+            .putExtra(DriverLocationService.EXTRA_ACCESS_TOKEN, session?.accessToken)
+        if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.O) context.startForegroundService(intent)
+        else context.startService(intent)
+    }
+    suspend fun updateAvailability(online: Boolean) {
+        val activeSession = session
+        if (activeSession == null) {
+            availabilityMessage = "Demo mode တွင် Online လုပ်၍မရပါ။ အကောင့်အစစ်ဖြင့် ဝင်ပါ။"
+            return
+        }
+        availabilityBusy = true
+        when (val result = SupabaseClient.invokeFunction(
+            "set-driver-availability", activeSession.accessToken,
+            JSONObject().put("is_online", online)
+        )) {
+            is SupabaseClient.Result.Success -> {
+                driverOnline = online
+                availabilityMessage = if (online) "Online ဖြစ်ပါပြီ။ GPS မျှဝေမှု စတင်ပါမည်။" else "Offline ဖြစ်ပါပြီ။ GPS မျှဝေမှု ရပ်လိုက်ပါပြီ။"
+                if (online) startLocationService()
+                else context.stopService(Intent(context, DriverLocationService::class.java))
+            }
+            is SupabaseClient.Result.Failure -> availabilityMessage = result.message
+        }
+        availabilityBusy = false
+    }
+    val permissionLauncher = rememberLauncherForActivityResult(
+        ActivityResultContracts.RequestMultiplePermissions()
+    ) { grants ->
+        if (grants[Manifest.permission.ACCESS_FINE_LOCATION] == true ||
+            grants[Manifest.permission.ACCESS_COARSE_LOCATION] == true) {
+            scope.launch { updateAvailability(true) }
+        } else {
+            availabilityMessage = "GPS အသုံးပြုခွင့် မပေးထားပါ။ Online မလုပ်နိုင်ပါ။"
+        }
+    }
+
     var tab by remember { mutableIntStateOf(0) }
     var showSetup by remember { mutableStateOf(false) }
     MaterialTheme(colorScheme = lightColorScheme(primary = Coral, background = Background, surface = Color.White)) {
@@ -64,7 +118,16 @@ private fun DriverApp() {
             }
         ) { padding ->
             when (tab) {
-                0 -> DriverHome(Modifier.padding(padding), onSetup = { showSetup = true })
+                0 -> DriverHome(
+                    Modifier.padding(padding), onSetup = { showSetup = true },
+                    isOnline = driverOnline, busy = availabilityBusy,
+                    statusMessage = availabilityMessage,
+                    onToggleOnline = {
+                        if (driverOnline) scope.launch { updateAvailability(false) }
+                        else if (session == null) availabilityMessage = "Demo mode တွင် Online လုပ်၍မရပါ။"
+                        else permissionLauncher.launch(arrayOf(Manifest.permission.ACCESS_FINE_LOCATION, Manifest.permission.ACCESS_COARSE_LOCATION))
+                    }
+                )
                 1 -> DriverEmpty(Modifier.padding(padding), "ခရီးစဉ်များ", "လက်ခံထားသောနှင့် ပြီးဆုံးခဲ့သော ခရီးစဉ်များ ဒီမှာပေါ်လာပါမည်။")
                 2 -> DriverEmpty(Modifier.padding(padding), "ဝင်ငွေစာရင်း", "ခရီးစဉ်ပြီးဆုံးပြီးနောက် ဝင်ငွေနှင့် ရှင်းတမ်းကို ပြသပါမည်။")
                 else -> DriverProfile(Modifier.padding(padding), onSetup = { showSetup = true })
@@ -82,7 +145,11 @@ private fun DriverApp() {
 }
 
 @Composable
-private fun DriverHome(modifier: Modifier, onSetup: () -> Unit) {
+private fun DriverHome(
+    modifier: Modifier, onSetup: () -> Unit,
+    isOnline: Boolean, busy: Boolean, statusMessage: String?,
+    onToggleOnline: () -> Unit
+) {
     Column(modifier.fillMaxSize().verticalScroll(rememberScrollState()).padding(horizontal = 20.dp)) {
         Spacer(Modifier.height(20.dp))
         Row(verticalAlignment = Alignment.CenterVertically) {
@@ -99,18 +166,21 @@ private fun DriverHome(modifier: Modifier, onSetup: () -> Unit) {
                 Row(verticalAlignment = Alignment.CenterVertically) {
                     Column(Modifier.weight(1f)) {
                         Text("DRIVER STATUS", color = Color(0xFFFFB2A5), fontSize = 9.sp, fontWeight = FontWeight.Bold, letterSpacing = 1.5.sp)
-                        Text("အကောင့်စစ်ဆေးရန် လိုအပ်သည်", color = Color.White, fontSize = 16.sp, fontWeight = FontWeight.Bold, modifier = Modifier.padding(top = 7.dp))
+                        Text(if (isOnline) "Online · ခရီးစဉ်လက်ခံနိုင်ရန် အသင့်" else "Offline · ခရီးစဉ် မလက်ခံသေးပါ", color = Color.White, fontSize = 16.sp, fontWeight = FontWeight.Bold, modifier = Modifier.padding(top = 7.dp))
                     }
                     Box(Modifier.clip(CircleShape).background(Color(0xFF484A63)).padding(horizontal = 11.dp, vertical = 7.dp)) {
-                        Text("OFFLINE", color = Color(0xFFE4E4ED), fontSize = 9.sp, fontWeight = FontWeight.Bold)
+                        Text(if (isOnline) "ONLINE" else "OFFLINE", color = Color(0xFFE4E4ED), fontSize = 9.sp, fontWeight = FontWeight.Bold)
                     }
                 }
                 Spacer(Modifier.height(14.dp))
-                Text("ယာဉ်မောင်းအတည်ပြုမှုနှင့် Server ချိတ်ဆက်မှု မပြီးမချင်း ခရီးစဉ်များကို လက်ခံနိုင်မည်မဟုတ်ပါ။", color = Color(0xFFBFC0CF), fontSize = 10.sp, lineHeight = 17.sp)
+                Text("Online လုပ်ရန် GPS ခွင့်ပြုချက်လိုအပ်သည်။ Server က အတည်ပြုပြီးမှသာ Online ပြောင်းလဲမည်။", color = Color(0xFFBFC0CF), fontSize = 10.sp, lineHeight = 17.sp)
                 Spacer(Modifier.height(15.dp))
-                Button(onClick = onSetup, modifier = Modifier.fillMaxWidth(), shape = RoundedCornerShape(12.dp), colors = ButtonDefaults.buttonColors(containerColor = Coral)) {
-                    Text("အကောင့်ချိတ်ဆက်ရန်  →", fontWeight = FontWeight.Bold, fontSize = 12.sp)
+                Button(onClick = onToggleOnline, enabled = !busy, modifier = Modifier.fillMaxWidth(), shape = RoundedCornerShape(12.dp), colors = ButtonDefaults.buttonColors(containerColor = if (isOnline) Color(0xFFB7473E) else Coral)) {
+                    if (busy) CircularProgressIndicator(Modifier.size(18.dp), color = Color.White, strokeWidth = 2.dp)
+                    else Text(if (isOnline) "Offline ပြောင်းမယ်" else "Online စတင်မယ်  →", fontWeight = FontWeight.Bold, fontSize = 12.sp)
                 }
+                if (statusMessage != null) Text(statusMessage, color = Color(0xFFFFD7CE), fontSize = 10.sp, lineHeight = 15.sp)
+                TextButton(onClick = onSetup) { Text("အကောင့်အကူအညီ", color = Color.White) }
             }
         }
         Spacer(Modifier.height(22.dp))
