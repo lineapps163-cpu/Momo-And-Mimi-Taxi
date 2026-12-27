@@ -3,121 +3,278 @@ package com.momoandmimi.taxi.passenger
 import android.os.Bundle
 import androidx.activity.ComponentActivity
 import androidx.activity.compose.setContent
+import androidx.compose.foundation.Canvas
 import androidx.compose.foundation.background
-import androidx.compose.foundation.layout.Arrangement
-import androidx.compose.foundation.layout.Box
-import androidx.compose.foundation.layout.Column
-import androidx.compose.foundation.layout.Row
-import androidx.compose.foundation.layout.Spacer
-import androidx.compose.foundation.layout.fillMaxSize
-import androidx.compose.foundation.layout.fillMaxWidth
-import androidx.compose.foundation.layout.height
-import androidx.compose.foundation.layout.padding
+import androidx.compose.foundation.layout.*
+import androidx.compose.foundation.rememberScrollState
+import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.shape.RoundedCornerShape
-import androidx.compose.material3.Button
-import androidx.compose.material3.ButtonDefaults
-import androidx.compose.material3.Card
-import androidx.compose.material3.CardDefaults
-import androidx.compose.material3.MaterialTheme
-import androidx.compose.material3.Surface
-import androidx.compose.material3.Text
-import androidx.compose.material3.TextField
-import androidx.compose.material3.TextFieldDefaults
+import androidx.compose.foundation.verticalScroll
+import androidx.compose.material3.*
 import androidx.compose.runtime.*
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
+import androidx.compose.ui.draw.clip
 import androidx.compose.ui.graphics.Color
+import androidx.compose.ui.graphics.Path
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 
 private val Ink = Color(0xFF20233A)
 private val Coral = Color(0xFFFF806E)
-private val Cream = Color(0xFFFFF8F1)
-private val Muted = Color(0xFF77798A)
+private val Cream = Color(0xFFFFF9F5)
+private val Muted = Color(0xFF85879A)
+private val Line = Color(0xFFF0EDF0)
+private val Lilac = Color(0xFFEDEBFA)
 
 class MainActivity : ComponentActivity() {
     override fun onCreate(savedInstanceState: Bundle?) {
         super.onCreate(savedInstanceState)
-        setContent { PassengerHome() }
+        setContent { PassengerApp() }
     }
 }
 
 @Composable
-private fun PassengerHome() {
+private fun PassengerApp() {
+    var tab by remember { mutableIntStateOf(0) }
     var pickup by remember { mutableStateOf("") }
     var destination by remember { mutableStateOf("") }
-    var message by remember { mutableStateOf("ခရီးစဉ်စတင်ရန် နေရာများကို ဖြည့်ပါ။") }
-
-    MaterialTheme {
-        Surface(modifier = Modifier.fillMaxSize(), color = Cream) {
-            Column(
-                modifier = Modifier.fillMaxSize().padding(22.dp),
-                verticalArrangement = Arrangement.spacedBy(18.dp)
-            ) {
-                Row(verticalAlignment = Alignment.CenterVertically) {
-                    Column(modifier = Modifier.weight(1f)) {
-                        Text("MOMO & MIMI", color = Coral, fontSize = 13.sp, fontWeight = FontWeight.Bold)
-                        Text("Taxi", color = Ink, fontSize = 32.sp, fontWeight = FontWeight.ExtraBold)
-                        Text("သင့်ခရီးလမ်းအတွက် အတူရှိနေမယ်", color = Muted, fontSize = 14.sp)
-                    }
-                    Text("🐻", fontSize = 42.sp)
-                }
-
-                Card(
-                    modifier = Modifier.fillMaxWidth().height(190.dp),
-                    shape = RoundedCornerShape(26.dp),
-                    colors = CardDefaults.cardColors(containerColor = Color(0xFFE9E6F4))
-                ) {
-                    Box(modifier = Modifier.fillMaxSize(), contentAlignment = Alignment.Center) {
-                        Column(horizontalAlignment = Alignment.CenterHorizontally) {
-                            Text("📍", fontSize = 38.sp)
-                            Text("သင့်မြေပုံနေရာ", color = Ink, fontWeight = FontWeight.Bold, fontSize = 18.sp)
-                            Text("Maps ချိတ်ဆက်ပြီးနောက် မြေပုံနှင့် GPS ပြသပါမည်", color = Muted, fontSize = 12.sp)
-                        }
+    var vehicle by remember { mutableStateOf("momo") }
+    var showInfo by remember { mutableStateOf(false) }
+    MaterialTheme(colorScheme = lightColorScheme(primary = Coral, background = Cream, surface = Color.White)) {
+        Scaffold(
+            containerColor = Cream,
+            snackbarHost = { if (showInfo) SnackbarHost(remember { SnackbarHostState() }) },
+            bottomBar = {
+                NavigationBar(containerColor = Color.White, tonalElevation = 8.dp) {
+                    listOf("ပင်မ", "ခရီးစဉ်", "အကောင့်").forEachIndexed { index, label ->
+                        NavigationBarItem(
+                            selected = tab == index,
+                            onClick = { tab = index },
+                            icon = { Text(listOf("⌂", "↗", "♙")[index], fontSize = 20.sp) },
+                            label = { Text(label, fontSize = 11.sp) },
+                            colors = NavigationBarItemDefaults.colors(selectedIconColor = Coral, selectedTextColor = Coral, indicatorColor = Color(0xFFFFEEE9))
+                        )
                     }
                 }
+            }
+        ) { padding ->
+            when (tab) {
+                0 -> PassengerHome(
+                    modifier = Modifier.padding(padding),
+                    pickup = pickup, onPickup = { pickup = it },
+                    destination = destination, onDestination = { destination = it },
+                    vehicle = vehicle, onVehicle = { vehicle = it },
+                    onRequest = { showInfo = true }
+                )
+                1 -> PassengerActivity(Modifier.padding(padding))
+                else -> PassengerProfile(Modifier.padding(padding))
+            }
+        }
+        if (showInfo) {
+            AlertDialog(
+                onDismissRequest = { showInfo = false },
+                title = { Text("Booking စနစ် မချိတ်ဆက်ရသေးပါ", fontWeight = FontWeight.Bold) },
+                text = { Text("ခရီးစဉ်အမှန်တကယ် ခေါ်ယူနိုင်ရန် ဖုန်းအကောင့်ဝင်ခြင်း၊ မြေပုံနှင့် Booking Server ကို ချိတ်ဆက်ရန် လိုအပ်ပါသည်။") },
+                confirmButton = { TextButton(onClick = { showInfo = false }) { Text("နားလည်ပါပြီ") } }
+            )
+        }
+    }
+}
 
-                Text("ဘယ်ကို သွားမလဲ?", color = Ink, fontSize = 21.sp, fontWeight = FontWeight.Bold)
-                PlaceField("လာယူမည့်နေရာ", pickup) { pickup = it }
-                PlaceField("သွားမည့်နေရာ", destination) { destination = it }
-
-                Button(
-                    onClick = {
-                        message = if (pickup.isBlank() || destination.isBlank()) {
-                            "လာယူမည့်နေရာနှင့် သွားမည့်နေရာ နှစ်ခုလုံး ဖြည့်ပေးပါ။"
-                        } else {
-                            "စမ်းသပ် UI သာဖြစ်ပါတယ်။ Booking backend မချိတ်ဆက်ရသေးပါ။"
-                        }
-                    },
-                    modifier = Modifier.fillMaxWidth().height(54.dp),
-                    shape = RoundedCornerShape(16.dp),
-                    colors = ButtonDefaults.buttonColors(containerColor = Coral)
-                ) {
-                    Text("ကားခေါ်မယ်", fontSize = 17.sp, fontWeight = FontWeight.Bold)
+@Composable
+private fun PassengerHome(
+    modifier: Modifier,
+    pickup: String,
+    onPickup: (String) -> Unit,
+    destination: String,
+    onDestination: (String) -> Unit,
+    vehicle: String,
+    onVehicle: (String) -> Unit,
+    onRequest: () -> Unit
+) {
+    Column(modifier.fillMaxSize().verticalScroll(rememberScrollState()).padding(horizontal = 20.dp)) {
+        Spacer(Modifier.height(18.dp))
+        Row(verticalAlignment = Alignment.CenterVertically) {
+            Column(Modifier.weight(1f)) {
+                Text("MOMO & MIMI TAXI", color = Coral, fontSize = 11.sp, fontWeight = FontWeight.ExtraBold, letterSpacing = 1.4.sp)
+                Text("မင်္ဂလာပါ 👋", color = Ink, fontSize = 26.sp, fontWeight = FontWeight.ExtraBold)
+                Text("ဒီနေ့ ဘယ်ကို သွားကြမလဲ?", color = Muted, fontSize = 13.sp)
+            }
+            Box(Modifier.size(48.dp).clip(CircleShape).background(Color.White), contentAlignment = Alignment.Center) {
+                Text("🐻", fontSize = 28.sp)
+            }
+        }
+        Spacer(Modifier.height(20.dp))
+        MapPreview()
+        Spacer(Modifier.height(22.dp))
+        Text("သင့်ခရီးစဉ်", color = Ink, fontSize = 19.sp, fontWeight = FontWeight.Bold)
+        Text("လာယူမည့်နေရာနှင့် သွားမည့်နေရာကို ရွေးပါ", color = Muted, fontSize = 11.sp)
+        Spacer(Modifier.height(13.dp))
+        Card(shape = RoundedCornerShape(20.dp), colors = CardDefaults.cardColors(containerColor = Color.White), elevation = CardDefaults.cardElevation(1.dp)) {
+            Column(Modifier.padding(15.dp), verticalArrangement = Arrangement.spacedBy(10.dp)) {
+                PlaceInput("●", "လာယူမည့်နေရာ", pickup, onPickup)
+                Box(Modifier.padding(start = 11.dp).width(1.dp).height(13.dp).background(Line))
+                PlaceInput("◎", "သွားမည့်နေရာ", destination, onDestination)
+            }
+        }
+        Spacer(Modifier.height(22.dp))
+        Row(verticalAlignment = Alignment.CenterVertically) {
+            Text("ယာဉ်အမျိုးအစား", color = Ink, fontSize = 18.sp, fontWeight = FontWeight.Bold)
+            Spacer(Modifier.weight(1f))
+            Text("ရွေးချယ်ပါ", color = Muted, fontSize = 10.sp)
+        }
+        Spacer(Modifier.height(12.dp))
+        Row(horizontalArrangement = Arrangement.spacedBy(10.dp)) {
+            VehicleChoice("momo", "🚕", "Momo Car", "ပုံမှန်ကား", "3,000+", vehicle == "momo", Modifier.weight(1f), onVehicle)
+            VehicleChoice("mimi", "🚙", "Mimi Plus", "ပိုကျယ်ဝန်း", "4,500+", vehicle == "mimi", Modifier.weight(1f), onVehicle)
+        }
+        Spacer(Modifier.height(20.dp))
+        Card(shape = RoundedCornerShape(17.dp), colors = CardDefaults.cardColors(containerColor = Color(0xFFFFF0EC))) {
+            Row(Modifier.fillMaxWidth().padding(14.dp), verticalAlignment = Alignment.CenterVertically) {
+                Text("✦", color = Coral, fontSize = 20.sp)
+                Spacer(Modifier.width(10.dp))
+                Column {
+                    Text("စိတ်ချရတဲ့ ခရီးစဉ်တစ်ခု", color = Ink, fontSize = 12.sp, fontWeight = FontWeight.Bold)
+                    Text("ယာဉ်မောင်းအတည်ပြုမှုနှင့် လုံခြုံရေးစနစ်များ", color = Muted, fontSize = 10.sp)
                 }
-                Text(message, color = Muted, fontSize = 12.sp)
-                Spacer(modifier = Modifier.weight(1f))
-                Text("Myanmar • MMK • Passenger App", color = Muted, fontSize = 11.sp)
+            }
+        }
+        Spacer(Modifier.height(17.dp))
+        Button(
+            onClick = onRequest,
+            modifier = Modifier.fillMaxWidth().height(55.dp),
+            shape = RoundedCornerShape(16.dp),
+            colors = ButtonDefaults.buttonColors(containerColor = Coral)
+        ) { Text("ကားခေါ်မယ်  →", fontSize = 16.sp, fontWeight = FontWeight.Bold) }
+        Text("ခန့်မှန်းဈေးနှုန်းများသာ · တကယ့်ခရီးစဉ်အတွက် Backend ချိတ်ဆက်ရန်လိုအပ်သည်", color = Muted, fontSize = 9.sp, modifier = Modifier.padding(top = 9.dp, bottom = 22.dp))
+    }
+}
+
+@Composable
+private fun MapPreview() {
+    Card(modifier = Modifier.fillMaxWidth().height(166.dp), shape = RoundedCornerShape(22.dp), colors = CardDefaults.cardColors(containerColor = Lilac)) {
+        Box(Modifier.fillMaxSize()) {
+            Canvas(Modifier.fillMaxSize()) {
+                val road = Color(0xFFD8D5E9)
+                for (i in 1..5) {
+                    val y = size.height * i / 6f
+                    drawLine(road, androidx.compose.ui.geometry.Offset(0f, y), androidx.compose.ui.geometry.Offset(size.width, y), 13f)
+                }
+                for (i in 1..7) {
+                    val x = size.width * i / 8f
+                    drawLine(road, androidx.compose.ui.geometry.Offset(x, 0f), androidx.compose.ui.geometry.Offset(x, size.height), 9f)
+                }
+                val path = Path().apply {
+                    moveTo(size.width * .2f, size.height * .72f)
+                    lineTo(size.width * .38f, size.height * .72f)
+                    lineTo(size.width * .52f, size.height * .42f)
+                    lineTo(size.width * .76f, size.height * .42f)
+                }
+                drawPath(path, Coral, style = androidx.compose.ui.graphics.drawscope.Stroke(width = 7f))
+                drawCircle(Color.White, 12f, androidx.compose.ui.geometry.Offset(size.width * .2f, size.height * .72f))
+                drawCircle(Coral, 7f, androidx.compose.ui.geometry.Offset(size.width * .2f, size.height * .72f))
+                drawCircle(Color.White, 12f, androidx.compose.ui.geometry.Offset(size.width * .76f, size.height * .42f))
+                drawCircle(Ink, 7f, androidx.compose.ui.geometry.Offset(size.width * .76f, size.height * .42f))
+            }
+            Row(Modifier.align(Alignment.TopStart).padding(13.dp).clip(RoundedCornerShape(99.dp)).background(Color.White.copy(alpha = .92f)).padding(horizontal = 10.dp, vertical = 7.dp), verticalAlignment = Alignment.CenterVertically) {
+                Box(Modifier.size(6.dp).clip(CircleShape).background(Color(0xFF42A987)))
+                Spacer(Modifier.width(6.dp))
+                Text("မြေပုံ Preview", color = Ink, fontSize = 10.sp, fontWeight = FontWeight.Bold)
+            }
+            Text("GPS / Google Maps ချိတ်ဆက်ရန်", Modifier.align(Alignment.BottomEnd).padding(12.dp), color = Color(0xFF66677D), fontSize = 9.sp)
+        }
+    }
+}
+
+@Composable
+private fun PlaceInput(icon: String, label: String, value: String, onValue: (String) -> Unit) {
+    Row(verticalAlignment = Alignment.CenterVertically) {
+        Text(icon, color = Coral, fontSize = 18.sp, modifier = Modifier.width(28.dp))
+        Column(Modifier.weight(1f)) {
+            Text(label, color = Muted, fontSize = 9.sp)
+            TextField(
+                value = value, onValueChange = onValue,
+                placeholder = { Text("နေရာအမည် ရိုက်ထည့်ပါ", fontSize = 12.sp) },
+                modifier = Modifier.fillMaxWidth(),
+                singleLine = true,
+                textStyle = LocalTextStyle.current.copy(fontSize = 12.sp, color = Ink),
+                colors = TextFieldDefaults.colors(
+                    focusedContainerColor = Color.Transparent, unfocusedContainerColor = Color.Transparent,
+                    disabledContainerColor = Color.Transparent, focusedIndicatorColor = Coral,
+                    unfocusedIndicatorColor = Color.Transparent
+                )
+            )
+        }
+    }
+}
+
+@Composable
+private fun VehicleChoice(id: String, emoji: String, title: String, detail: String, price: String, selected: Boolean, modifier: Modifier, onClick: (String) -> Unit) {
+    Card(
+        modifier = modifier,
+        onClick = { onClick(id) },
+        shape = RoundedCornerShape(17.dp),
+        border = androidx.compose.foundation.BorderStroke(if (selected) 1.5.dp else 1.dp, if (selected) Coral else Line),
+        colors = CardDefaults.cardColors(containerColor = if (selected) Color(0xFFFFF4F0) else Color.White)
+    ) {
+        Column(Modifier.padding(12.dp)) {
+            Row(verticalAlignment = Alignment.CenterVertically) {
+                Text(emoji, fontSize = 26.sp)
+                Spacer(Modifier.weight(1f))
+                if (selected) Text("✓", color = Coral, fontWeight = FontWeight.Bold)
+            }
+            Text(title, color = Ink, fontSize = 12.sp, fontWeight = FontWeight.Bold)
+            Text(detail, color = Muted, fontSize = 9.sp)
+            Text("MMK $price", color = Coral, fontSize = 11.sp, fontWeight = FontWeight.ExtraBold, modifier = Modifier.padding(top = 8.dp))
+        }
+    }
+}
+
+@Composable
+private fun PassengerActivity(modifier: Modifier) {
+    Column(modifier.fillMaxSize().padding(22.dp), verticalArrangement = Arrangement.spacedBy(12.dp)) {
+        Text("ခရီးစဉ်မှတ်တမ်း", color = Ink, fontSize = 25.sp, fontWeight = FontWeight.ExtraBold)
+        Text("သင်သွားခဲ့သော ခရီးစဉ်များကို ဒီမှာကြည့်နိုင်ပါမယ်။", color = Muted, fontSize = 12.sp)
+        Spacer(Modifier.height(18.dp))
+        EmptyCard("🧾", "ခရီးစဉ် မရှိသေးပါ", "အတည်ပြုထားသော booking များကို ဒီနေရာတွင် ပြသပါမည်။")
+    }
+}
+
+@Composable
+private fun PassengerProfile(modifier: Modifier) {
+    Column(modifier.fillMaxSize().padding(22.dp), verticalArrangement = Arrangement.spacedBy(12.dp)) {
+        Text("ကျွန်ုပ်၏အကောင့်", color = Ink, fontSize = 25.sp, fontWeight = FontWeight.ExtraBold)
+        Card(shape = RoundedCornerShape(20.dp), colors = CardDefaults.cardColors(containerColor = Color.White)) {
+            Row(Modifier.fillMaxWidth().padding(18.dp), verticalAlignment = Alignment.CenterVertically) {
+                Text("🐻", fontSize = 34.sp)
+                Spacer(Modifier.width(12.dp))
+                Column {
+                    Text("Momo & Mimi Member", color = Ink, fontWeight = FontWeight.Bold)
+                    Text("ဖုန်းအကောင့် ချိတ်ဆက်ရန်လိုအပ်သည်", color = Muted, fontSize = 10.sp)
+                }
+            }
+        }
+        listOf("ကိုယ်ရေးအချက်အလက်", "ဘာသာစကား", "အကူအညီနှင့် ပံ့ပိုးမှု", "ကိုယ်ရေးလုံခြုံမှု").forEach {
+            Card(shape = RoundedCornerShape(14.dp), colors = CardDefaults.cardColors(containerColor = Color.White)) {
+                Row(Modifier.fillMaxWidth().padding(16.dp), verticalAlignment = Alignment.CenterVertically) {
+                    Text(it, color = Ink, fontSize = 12.sp, modifier = Modifier.weight(1f))
+                    Text("›", color = Muted, fontSize = 20.sp)
+                }
             }
         }
     }
 }
 
 @Composable
-private fun PlaceField(label: String, value: String, onValueChange: (String) -> Unit) {
-    TextField(
-        value = value,
-        onValueChange = onValueChange,
-        modifier = Modifier.fillMaxWidth(),
-        label = { Text(label) },
-        singleLine = true,
-        shape = RoundedCornerShape(15.dp),
-        colors = TextFieldDefaults.colors(
-            focusedContainerColor = Color.White,
-            unfocusedContainerColor = Color.White,
-            focusedIndicatorColor = Coral,
-            unfocusedIndicatorColor = Color.Transparent
-        )
-    )
+private fun EmptyCard(icon: String, title: String, detail: String) {
+    Card(shape = RoundedCornerShape(20.dp), colors = CardDefaults.cardColors(containerColor = Color.White)) {
+        Column(Modifier.fillMaxWidth().padding(30.dp), horizontalAlignment = Alignment.CenterHorizontally) {
+            Text(icon, fontSize = 35.sp)
+            Spacer(Modifier.height(10.dp))
+            Text(title, color = Ink, fontWeight = FontWeight.Bold)
+            Text(detail, color = Muted, fontSize = 10.sp)
+        }
+    }
 }
