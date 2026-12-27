@@ -47,57 +47,31 @@ Deno.serve(async (request) => {
     return json({ error: "booking_id and next_status are required" }, 400);
   }
 
-  const admin = createClient(url, serviceKey, { auth: { persistSession: false, autoRefreshToken: false } });
-
-  const { data: driver, error: driverError } = await admin
-    .from("driver_profiles")
-    .select("review_status")
-    .eq("user_id", authData.user.id)
-    .maybeSingle();
-
-  if (driverError || !driver || driver.review_status !== "APPROVED") {
-    return json({ error: "Approved driver account required" }, 403);
+  const allowedStatuses = ["DRIVER_ARRIVING", "DRIVER_ARRIVED", "TRIP_STARTED", "TRIP_COMPLETED"];
+  if (!allowedStatuses.includes(body.next_status)) {
+    return json({ error: "Invalid trip status transition" }, 400);
   }
 
-  const { data: booking, error: bookingError } = await admin
-    .from("bookings")
-    .select("id,driver_id,status")
-    .eq("id", body.booking_id)
-    .maybeSingle();
-
-  if (bookingError || !booking) return json({ error: "Booking not found" }, 404);
-  if (booking.driver_id !== authData.user.id) return json({ error: "This booking is not assigned to you" }, 403);
-
-  const currentStatus = String(booking.status);
-  const nextStatus = body.next_status;
-  if (!allowedNext[currentStatus]?.includes(nextStatus)) {
-    return json({ error: "Invalid trip status transition" }, 409);
-  }
-
-  const update: Record<string, unknown> = { status: nextStatus, updated_at: new Date().toISOString() };
-  if (nextStatus === "TRIP_STARTED") update.trip_started_at = new Date().toISOString();
-  if (nextStatus === "TRIP_COMPLETED") update.trip_completed_at = new Date().toISOString();
-
-  // Compare-and-set protects against two concurrent requests advancing the same trip.
-  const { data: updated, error: updateError } = await admin
-    .from("bookings")
-    .update(update)
-    .eq("id", booking.id)
-    .eq("driver_id", authData.user.id)
-    .eq("status", currentStatus)
-    .select("id,status,updated_at")
-    .maybeSingle();
-
-  if (updateError) return json({ error: "Unable to update trip status" }, 400);
-  if (!updated) return json({ error: "Trip status changed; refresh and try again" }, 409);
-
-  const { error: eventError } = await admin.from("trip_events").insert({
-    booking_id: booking.id,
-    actor_id: authData.user.id,
-    event_type: nextStatus,
-    details: { previous_status: currentStatus },
+  const admin = createClient(url, serviceKey, {
+    auth: { persistSession: false, autoRefreshToken: false },
   });
 
-  if (eventError) return json({ error: "Trip updated, but event logging failed" }, 500);
+  // The database RPC locks the booking row, validates driver ownership and
+  // approval, updates the trip and inserts its audit event in one transaction.
+  const { data: updated, error: transitionError } = await admin.rpc(
+    "advance_driver_booking",
+    {
+      p_booking_id: body.booking_id,
+      p_driver_id: authData.user.id,
+      p_next_status: body.next_status,
+    },
+  );
+
+  if (transitionError || !updated) {
+    const message = transitionError?.message ?? "Unable to update trip";
+    const status = /not assigned|Approved driver/i.test(message) ? 403 : 409;
+    return json({ error: status === 403 ? message : "Trip changed or transition is not allowed. Refresh and try again." }, status);
+  }
+
   return json({ booking: updated });
 });
