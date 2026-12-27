@@ -9,16 +9,17 @@ Myanmar-focused ride-hailing platform workspace containing a Passenger Android a
 Implemented in this repository:
 - Android multi-app Gradle workspace with initial Passenger and Driver Compose screens.
 - Responsive Next.js Admin Console with Supabase sign-in, admin allow-list checks, operational data reads, Realtime refresh, and driver review actions.
-- Initial PostgreSQL schema with Row Level Security policies and explicit Data API grants.
+- Initial PostgreSQL schema with Row Level Security policies and explicit Data API grants, plus a versioned initial Supabase migration.
+- Authenticated Edge Function foundations for passenger booking/cancellation, approved-driver availability and GPS updates, atomic driver assignment, and audited trip status transitions.
 - Architecture, roadmap, setup, and security documentation.
-- GitHub Actions workflow for initial build checks.
+- GitHub Actions checks for Admin Web build, both Android debug APKs, and Supabase Edge Function Deno type-checking.
 
 Not yet implemented or connected:
 - Real phone authentication / OTP
 - Live Google Maps and GPS
-- Backend booking creation and atomic driver assignment
-- Driver approval and document upload workflow
-- Realtime trip updates and push notifications
+- Live Supabase deployment and authenticated end-to-end booking/dispatch integration
+- Driver application/document upload workflow and native GPS/background tracking
+- Passenger/driver realtime trip screens and push notifications
 - Full admin workflows for fare/service-zone management, staff roles, and audit history
 - Payment processing beyond the planned cash-first workflow
 - Production privacy, legal, monitoring, and release setup
