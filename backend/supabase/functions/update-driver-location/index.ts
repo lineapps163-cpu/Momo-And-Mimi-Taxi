@@ -41,30 +41,25 @@ Deno.serve(async (request) => {
   }
 
   const admin = createClient(url, serviceKey, { auth: { persistSession: false, autoRefreshToken: false } });
-  const { data: driver, error: driverError } = await admin
-    .from("driver_profiles")
-    .select("review_status,is_online")
-    .eq("user_id", authData.user.id)
-    .maybeSingle();
+  const { data: location, error: locationError } = await admin.rpc("upsert_driver_location", {
+    p_driver_id: authData.user.id,
+    p_latitude: body.latitude,
+    p_longitude: body.longitude,
+    p_heading_degrees: body.heading_degrees ?? null,
+    p_accuracy_meters: body.accuracy_meters ?? null,
+  });
 
-  if (driverError || !driver) return json({ error: "Driver application not found" }, 404);
-  if (driver.review_status !== "APPROVED" || !driver.is_online) {
-    return json({ error: "Approved and online driver account required" }, 403);
+  if (locationError || !location) {
+    const message = locationError?.message ?? "Unable to update driver location";
+    const status = /not found/i.test(message) ? 404
+      : /approved and online/i.test(message) ? 403
+      : 400;
+    return json({ error: message }, status);
   }
-
-  const { data: location, error: upsertError } = await admin
-    .from("driver_locations")
-    .upsert({
-      driver_id: authData.user.id,
-      latitude: body.latitude,
-      longitude: body.longitude,
-      heading_degrees: body.heading_degrees ?? null,
-      accuracy_meters: body.accuracy_meters ?? null,
-      recorded_at: new Date().toISOString(),
-    }, { onConflict: "driver_id" })
-    .select("driver_id,latitude,longitude,recorded_at")
-    .single();
-
-  if (upsertError || !location) return json({ error: "Unable to update driver location" }, 400);
-  return json({ location });
+  return json({ location: {
+    driver_id: location.driver_id,
+    latitude: location.latitude,
+    longitude: location.longitude,
+    recorded_at: location.recorded_at,
+  } });
 });
