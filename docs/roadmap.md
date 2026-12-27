@@ -6,8 +6,9 @@ Legend: **Done** = implemented in source and at least build-checked where applic
 - [x] Passenger and Driver Android Gradle modules.
 - [x] Next.js Admin Console module.
 - [x] Supabase schema, RLS, and explicit grants.
+- [x] Versioned initial Supabase migration and documented CLI application workflow.
 - [x] Security, setup, and deployment documentation.
-- [x] GitHub Actions workflow for Admin and Android builds.
+- [x] GitHub Actions workflow for Admin and Android builds plus Supabase Edge Function type-checking.
 
 ## Phase 2 — Identity and onboarding
 - [x] Admin email/password sign-in UI and admin allow-list check.
