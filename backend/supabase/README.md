@@ -7,6 +7,7 @@ This directory contains the baseline PostgreSQL schema and Edge Functions for th
 - `functions/create-booking`: validates the signed-in passenger, creates a booking request, and attempts nearest-driver dispatch using fresh GPS locations within an 8 km radius.
 - `functions/cancel-booking`: lets a passenger cancel an eligible booking.
 - `functions/set-driver-availability`: lets an approved driver go online/offline.
+- `functions/update-driver-location`: accepts validated GPS updates only from approved, online drivers.
 - `functions/driver-transition`: validates driver trip status transitions.
 - `functions/admin-update-driver-status`: verifies the admin allow-list before approving, rejecting, or suspending a driver.
 
