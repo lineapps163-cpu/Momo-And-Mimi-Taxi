@@ -367,3 +367,26 @@ create policy "admin_read_trip_events" on public.trip_events
   for select to authenticated using ((select public.is_admin()));
 create policy "admin_read_payments" on public.payments
   for select to authenticated using ((select public.is_admin()));
+
+
+-- Enable Supabase Realtime for the admin's operational feed (idempotent).
+do $$
+begin
+  if not exists (
+    select 1 from pg_publication_tables
+    where pubname = 'supabase_realtime'
+      and schemaname = 'public'
+      and tablename = 'bookings'
+  ) then
+    alter publication supabase_realtime add table public.bookings;
+  end if;
+
+  if not exists (
+    select 1 from pg_publication_tables
+    where pubname = 'supabase_realtime'
+      and schemaname = 'public'
+      and tablename = 'driver_profiles'
+  ) then
+    alter publication supabase_realtime add table public.driver_profiles;
+  end if;
+end $$;
