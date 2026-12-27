@@ -254,3 +254,65 @@ create policy "payment_read_passenger" on public.payments
 -- Do not grant authenticated clients UPDATE on bookings, INSERT on trip_events,
 -- or any write access to payments. Server-side trusted functions must validate
 -- every booking state transition and perform atomic driver assignment.
+
+
+-- Atomic dispatch primitive. Callable only by the trusted service role.
+-- The driver row lock plus active-trip check prevents one driver receiving
+-- simultaneous active trips from concurrent dispatch workers.
+create or replace function public.assign_driver_to_booking(
+  p_booking_id uuid,
+  p_driver_id uuid
+)
+returns public.bookings
+language plpgsql
+security invoker
+set search_path = ''
+as $$
+declare
+  v_booking public.bookings%rowtype;
+  v_driver public.driver_profiles%rowtype;
+begin
+  select * into v_booking
+  from public.bookings
+  where id = p_booking_id
+  for update;
+
+  if not found or v_booking.status <> 'SEARCHING' or v_booking.driver_id is not null then
+    raise exception 'Booking is not available for assignment';
+  end if;
+
+  select * into v_driver
+  from public.driver_profiles
+  where user_id = p_driver_id
+  for update;
+
+  if not found or v_driver.review_status <> 'APPROVED' or not v_driver.is_online then
+    raise exception 'Driver is not eligible for assignment';
+  end if;
+
+  if exists (
+    select 1
+    from public.bookings b
+    where b.driver_id = p_driver_id
+      and b.status in ('DRIVER_ASSIGNED', 'DRIVER_ARRIVING', 'DRIVER_ARRIVED', 'TRIP_STARTED')
+  ) then
+    raise exception 'Driver already has an active trip';
+  end if;
+
+  update public.bookings
+  set driver_id = p_driver_id,
+      status = 'DRIVER_ASSIGNED',
+      assigned_at = now(),
+      updated_at = now()
+  where id = p_booking_id
+  returning * into v_booking;
+
+  insert into public.trip_events (booking_id, actor_id, event_type, details)
+  values (p_booking_id, null, 'DRIVER_ASSIGNED', jsonb_build_object('driver_id', p_driver_id));
+
+  return v_booking;
+end;
+$$;
+
+revoke all on function public.assign_driver_to_booking(uuid, uuid) from public, anon, authenticated;
+grant execute on function public.assign_driver_to_booking(uuid, uuid) to service_role;
