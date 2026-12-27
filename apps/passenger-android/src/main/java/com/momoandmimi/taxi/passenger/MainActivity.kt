@@ -159,7 +159,7 @@ private fun PassengerApp(session: SupabaseClient.Session?) {
                                 else -> "ယာဉ်မောင်းတစ်ဦး လက်ခံရန် စောင့်နေပါသည်။"
                             }
                         }
-                        if (latestStatus in listOf("TRIP_COMPLETED", "NO_DRIVER_FOUND", "CANCELLED")) {
+                        if (latestStatus == "TRIP_COMPLETED" || latestStatus == "NO_DRIVER_FOUND" || latestStatus == "CANCELLED") {
                             bookingId = null
                             break
                         }
