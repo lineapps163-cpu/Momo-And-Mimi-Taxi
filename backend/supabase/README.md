@@ -4,10 +4,11 @@ This directory contains the baseline PostgreSQL schema and Edge Functions for th
 
 ## Included
 - `schema.sql`: profiles, driver applications, vehicles, service zones, fare rules, bookings, driver locations, trip events, and cash payment records.
-- `functions/create-booking`: validates the signed-in passenger and creates a booking request.
+- `functions/create-booking`: validates the signed-in passenger, creates a booking request, and attempts nearest-driver dispatch using fresh GPS locations within an 8 km radius.
 - `functions/cancel-booking`: lets a passenger cancel an eligible booking.
 - `functions/set-driver-availability`: lets an approved driver go online/offline.
 - `functions/driver-transition`: validates driver trip status transitions.
+- `functions/admin-update-driver-status`: verifies the admin allow-list before approving, rejecting, or suspending a driver.
 
 ## Security model
 - Public/anonymous table access is revoked.
@@ -30,6 +31,7 @@ This directory contains the baseline PostgreSQL schema and Edge Functions for th
 
 ## Important limitations
 - No Supabase project is connected or deployed from this repository yet.
-- Booking creation currently records a request; it does not yet calculate a route fare, find nearby drivers, or dispatch a driver automatically.
-- The atomic assignment primitive is present, but a dispatch worker and realtime notification flow still need implementation.
+- Booking creation now attempts nearby-driver dispatch using fresh location pings and the atomic assignment primitive. A scheduled retry/dispatch worker and push notifications are still needed when no driver is immediately available.
+- The 8 km matching radius is a starter default and must become an admin-managed, service-zone-aware setting before a real launch.
+- Route-based fare calculation, ETA, maps, and realtime passenger/driver trip screens are not yet integrated.
 - Phone OTP provider configuration, private driver-document storage policies, payment reconciliation, and admin authorization are not yet complete.
