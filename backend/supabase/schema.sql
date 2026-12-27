@@ -147,14 +147,26 @@ alter table public.payments enable row level security;
 -- Explicit grants: no anonymous access. RLS policies below restrict rows.
 revoke all on all tables in schema public from anon, authenticated;
 grant select, insert, update on public.profiles to authenticated;
-grant select, insert on public.driver_profiles to authenticated;
+grant select on public.driver_profiles to authenticated;
+-- A driver may create only their own application row; approval/online flags remain server-managed.
+grant insert (user_id) on public.driver_profiles to authenticated;
 grant select, insert, update on public.vehicles to authenticated;
 grant select on public.service_zones, public.fare_rules to authenticated;
-grant select, insert on public.bookings to authenticated;
+grant select on public.bookings to authenticated;
+-- Clients may submit only request details. Assignment, status, timestamps and fare fields are server-managed.
+grant insert (
+  passenger_id, zone_id, pickup_label, pickup_lat, pickup_lng,
+  destination_label, destination_lat, destination_lng, passenger_note
+) on public.bookings to authenticated;
 grant select, insert, update on public.driver_locations to authenticated;
 grant select on public.trip_events to authenticated;
 -- Payment writes are intentionally server-only in the initial release.
 grant select on public.payments to authenticated;
+-- Edge Functions use the server-only service role for privileged operations.
+grant all on public.profiles, public.driver_profiles, public.vehicles,
+  public.service_zones, public.fare_rules, public.bookings,
+  public.driver_locations, public.trip_events, public.payments
+  to service_role;
 
 create policy "profile_read_self" on public.profiles
   for select to authenticated using ((select auth.uid()) = id);
