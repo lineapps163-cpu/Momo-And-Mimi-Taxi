@@ -159,7 +159,10 @@ private fun PassengerApp(session: SupabaseClient.Session?) {
                                 else -> "ယာဉ်မောင်းတစ်ဦး လက်ခံရန် စောင့်နေပါသည်။"
                             }
                         }
-                        if (latestStatus in listOf("TRIP_COMPLETED", "NO_DRIVER_FOUND", "CANCELLED")) break
+                        if (latestStatus in listOf("TRIP_COMPLETED", "NO_DRIVER_FOUND", "CANCELLED")) {
+                            bookingId = null
+                            break
+                        }
                     }
                     is SupabaseClient.Result.Failure -> bookingMessage = "ခရီးစဉ်အခြေအနေ ပြန်စစ်မရပါ: " + result.message
                 }
