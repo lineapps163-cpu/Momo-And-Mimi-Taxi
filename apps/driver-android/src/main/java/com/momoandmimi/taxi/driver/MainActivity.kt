@@ -3,26 +3,17 @@ package com.momoandmimi.taxi.driver
 import android.os.Bundle
 import androidx.activity.ComponentActivity
 import androidx.activity.compose.setContent
-import androidx.compose.foundation.layout.Arrangement
-import androidx.compose.foundation.layout.Column
-import androidx.compose.foundation.layout.Row
-import androidx.compose.foundation.layout.Spacer
-import androidx.compose.foundation.layout.fillMaxSize
-import androidx.compose.foundation.layout.fillMaxWidth
-import androidx.compose.foundation.layout.height
-import androidx.compose.foundation.layout.padding
+import androidx.compose.foundation.background
+import androidx.compose.foundation.layout.*
+import androidx.compose.foundation.rememberScrollState
+import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.shape.RoundedCornerShape
-import androidx.compose.material3.Button
-import androidx.compose.material3.ButtonDefaults
-import androidx.compose.material3.Card
-import androidx.compose.material3.CardDefaults
-import androidx.compose.material3.MaterialTheme
-import androidx.compose.material3.Surface
-import androidx.compose.material3.Switch
-import androidx.compose.material3.Text
+import androidx.compose.foundation.verticalScroll
+import androidx.compose.material3.*
 import androidx.compose.runtime.*
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
+import androidx.compose.ui.draw.clip
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.unit.dp
@@ -30,75 +21,161 @@ import androidx.compose.ui.unit.sp
 
 private val Navy = Color(0xFF20233A)
 private val Coral = Color(0xFFFF806E)
-private val Background = Color(0xFFF7F5FB)
+private val Background = Color(0xFFF8F7FB)
+private val Muted = Color(0xFF85879A)
+private val Line = Color(0xFFF0EDF0)
 
 class MainActivity : ComponentActivity() {
     override fun onCreate(savedInstanceState: Bundle?) {
         super.onCreate(savedInstanceState)
-        setContent { DriverHome() }
+        setContent { DriverApp() }
     }
 }
 
 @Composable
-private fun DriverHome() {
-    var online by remember { mutableStateOf(false) }
-    MaterialTheme {
-        Surface(modifier = Modifier.fillMaxSize(), color = Background) {
-            Column(
-                modifier = Modifier.fillMaxSize().padding(22.dp),
-                verticalArrangement = Arrangement.spacedBy(18.dp)
-            ) {
-                Text("MOMO & MIMI", color = Coral, fontWeight = FontWeight.Bold, fontSize = 13.sp)
-                Text("Driver Center", color = Navy, fontWeight = FontWeight.ExtraBold, fontSize = 30.sp)
-                Card(
-                    modifier = Modifier.fillMaxWidth(),
-                    shape = RoundedCornerShape(24.dp),
-                    colors = CardDefaults.cardColors(containerColor = Color.White)
-                ) {
-                    Row(
-                        modifier = Modifier.fillMaxWidth().padding(20.dp),
-                        verticalAlignment = Alignment.CenterVertically
-                    ) {
-                        Column(modifier = Modifier.weight(1f)) {
-                            Text(if (online) "အလုပ်လုပ်ရန် အသင့်" else "အော့ဖ်လိုင်းဖြစ်နေသည်", color = Navy, fontWeight = FontWeight.Bold)
-                            Text("ခရီးစဉ်တောင်းဆိုမှု လက်ခံနိုင်မှု", color = Color.Gray, fontSize = 12.sp)
-                        }
-                        Switch(checked = online, onCheckedChange = { online = it })
+private fun DriverApp() {
+    var tab by remember { mutableIntStateOf(0) }
+    var showSetup by remember { mutableStateOf(false) }
+    MaterialTheme(colorScheme = lightColorScheme(primary = Coral, background = Background, surface = Color.White)) {
+        Scaffold(
+            containerColor = Background,
+            bottomBar = {
+                NavigationBar(containerColor = Color.White, tonalElevation = 8.dp) {
+                    listOf("ပင်မ", "ခရီးစဉ်", "ဝင်ငွေ", "အကောင့်").forEachIndexed { index, label ->
+                        NavigationBarItem(
+                            selected = tab == index, onClick = { tab = index },
+                            icon = { Text(listOf("⌂", "↗", "◈", "♙")[index], fontSize = 19.sp) },
+                            label = { Text(label, fontSize = 10.sp) },
+                            colors = NavigationBarItemDefaults.colors(selectedIconColor = Coral, selectedTextColor = Coral, indicatorColor = Color(0xFFFFEEE9))
+                        )
                     }
                 }
-                Card(
-                    modifier = Modifier.fillMaxWidth().height(180.dp),
-                    shape = RoundedCornerShape(24.dp),
-                    colors = CardDefaults.cardColors(containerColor = Color(0xFFE9E6F4))
-                ) {
-                    Column(
-                        modifier = Modifier.fillMaxSize().padding(18.dp),
-                        horizontalAlignment = Alignment.CenterHorizontally,
-                        verticalArrangement = Arrangement.Center
-                    ) {
-                        Text("🚕", fontSize = 38.sp)
-                        Text("ခရီးစဉ်တောင်းဆိုမှုများ", color = Navy, fontWeight = FontWeight.Bold, fontSize = 18.sp)
-                        Text("Backend ချိတ်ဆက်ပြီးမှ တကယ့် request များ ပေါ်လာပါမည်", color = Color.Gray, fontSize = 12.sp)
+            }
+        ) { padding ->
+            when (tab) {
+                0 -> DriverHome(Modifier.padding(padding), onSetup = { showSetup = true })
+                1 -> DriverEmpty(Modifier.padding(padding), "ခရီးစဉ်များ", "လက်ခံထားသောနှင့် ပြီးဆုံးခဲ့သော ခရီးစဉ်များ ဒီမှာပေါ်လာပါမည်။")
+                2 -> DriverEmpty(Modifier.padding(padding), "ဝင်ငွေစာရင်း", "ခရီးစဉ်ပြီးဆုံးပြီးနောက် ဝင်ငွေနှင့် ရှင်းတမ်းကို ပြသပါမည်။")
+                else -> DriverProfile(Modifier.padding(padding), onSetup = { showSetup = true })
+            }
+        }
+        if (showSetup) {
+            AlertDialog(
+                onDismissRequest = { showSetup = false },
+                title = { Text("ယာဉ်မောင်းအကောင့် ချိတ်ဆက်ရန်", fontWeight = FontWeight.Bold) },
+                text = { Text("Driver verification၊ ဖုန်းအကောင့်ဝင်ခြင်းနှင့် Backend ချိတ်ဆက်မှု ပြီးစီးမှ Online လုပ်ပြီး ခရီးစဉ်လက်ခံနိုင်ပါမည်။") },
+                confirmButton = { TextButton(onClick = { showSetup = false }) { Text("နားလည်ပါပြီ") } }
+            )
+        }
+    }
+}
+
+@Composable
+private fun DriverHome(modifier: Modifier, onSetup: () -> Unit) {
+    Column(modifier.fillMaxSize().verticalScroll(rememberScrollState()).padding(horizontal = 20.dp)) {
+        Spacer(Modifier.height(20.dp))
+        Row(verticalAlignment = Alignment.CenterVertically) {
+            Column(Modifier.weight(1f)) {
+                Text("MOMO & MIMI DRIVER", color = Coral, fontSize = 10.sp, fontWeight = FontWeight.ExtraBold, letterSpacing = 1.4.sp)
+                Text("မင်္ဂလာပါ၊ ယာဉ်မောင်း", color = Navy, fontSize = 24.sp, fontWeight = FontWeight.ExtraBold)
+                Text("သင့်ရဲ့ နေ့စဉ်ခရီးစဉ်များကို စီမံပါ", color = Muted, fontSize = 11.sp)
+            }
+            Box(Modifier.size(46.dp).clip(CircleShape).background(Color.White), contentAlignment = Alignment.Center) { Text("🚕", fontSize = 27.sp) }
+        }
+        Spacer(Modifier.height(20.dp))
+        Card(shape = RoundedCornerShape(22.dp), colors = CardDefaults.cardColors(containerColor = Navy)) {
+            Column(Modifier.fillMaxWidth().padding(19.dp)) {
+                Row(verticalAlignment = Alignment.CenterVertically) {
+                    Column(Modifier.weight(1f)) {
+                        Text("DRIVER STATUS", color = Color(0xFFFFB2A5), fontSize = 9.sp, fontWeight = FontWeight.Bold, letterSpacing = 1.5.sp)
+                        Text("အကောင့်စစ်ဆေးရန် လိုအပ်သည်", color = Color.White, fontSize = 16.sp, fontWeight = FontWeight.Bold, modifier = Modifier.padding(top = 7.dp))
+                    }
+                    Box(Modifier.clip(CircleShape).background(Color(0xFF484A63)).padding(horizontal = 11.dp, vertical = 7.dp)) {
+                        Text("OFFLINE", color = Color(0xFFE4E4ED), fontSize = 9.sp, fontWeight = FontWeight.Bold)
                     }
                 }
-                Text("ယနေ့ အကျဉ်းချုပ်", color = Navy, fontWeight = FontWeight.Bold, fontSize = 20.sp)
-                Row(horizontalArrangement = Arrangement.spacedBy(12.dp)) {
-                    SummaryTile("ခရီးစဉ်", "0", Modifier.weight(1f))
-                    SummaryTile("ဝင်ငွေ", "0 MMK", Modifier.weight(1f))
+                Spacer(Modifier.height(14.dp))
+                Text("ယာဉ်မောင်းအတည်ပြုမှုနှင့် Server ချိတ်ဆက်မှု မပြီးမချင်း ခရီးစဉ်များကို လက်ခံနိုင်မည်မဟုတ်ပါ။", color = Color(0xFFBFC0CF), fontSize = 10.sp, lineHeight = 17.sp)
+                Spacer(Modifier.height(15.dp))
+                Button(onClick = onSetup, modifier = Modifier.fillMaxWidth(), shape = RoundedCornerShape(12.dp), colors = ButtonDefaults.buttonColors(containerColor = Coral)) {
+                    Text("အကောင့်ချိတ်ဆက်ရန်  →", fontWeight = FontWeight.Bold, fontSize = 12.sp)
                 }
-                Spacer(modifier = Modifier.weight(1f))
-                Text("ဤ build သည် UI prototype ဖြစ်ပြီး driver verification/GPS မချိတ်ဆက်ရသေးပါ။", color = Color.Gray, fontSize = 11.sp)
+            }
+        }
+        Spacer(Modifier.height(22.dp))
+        Text("ယနေ့ အကျဉ်းချုပ်", color = Navy, fontSize = 17.sp, fontWeight = FontWeight.Bold)
+        Spacer(Modifier.height(11.dp))
+        Row(horizontalArrangement = Arrangement.spacedBy(10.dp)) {
+            MetricCard("ပြီးဆုံးခရီးစဉ်", "—", "Live data ချိတ်ဆက်ရန်", Modifier.weight(1f))
+            MetricCard("ယနေ့ဝင်ငွေ", "— MMK", "ငွေစာရင်း မချိတ်ဆက်ရသေး", Modifier.weight(1f))
+        }
+        Spacer(Modifier.height(20.dp))
+        Text("အနီးအနား ခရီးစဉ်များ", color = Navy, fontSize = 17.sp, fontWeight = FontWeight.Bold)
+        Spacer(Modifier.height(10.dp))
+        Card(shape = RoundedCornerShape(20.dp), colors = CardDefaults.cardColors(containerColor = Color.White)) {
+            Column(Modifier.fillMaxWidth().padding(25.dp), horizontalAlignment = Alignment.CenterHorizontally) {
+                Text("📍", fontSize = 34.sp)
+                Spacer(Modifier.height(8.dp))
+                Text("ခရီးစဉ်အသစ် မရှိသေးပါ", color = Navy, fontSize = 13.sp, fontWeight = FontWeight.Bold)
+                Text("အတည်ပြုပြီး Online ဖြစ်သောအခါ request များကို ဒီမှာပြပါမည်။", color = Muted, fontSize = 10.sp)
+            }
+        }
+        Spacer(Modifier.height(22.dp))
+        Text("လုံခြုံစိတ်ချရသော ခရီးစဉ်ဝန်ဆောင်မှု", color = Muted, fontSize = 9.sp, modifier = Modifier.padding(bottom = 20.dp))
+    }
+}
+
+@Composable
+private fun MetricCard(title: String, value: String, detail: String, modifier: Modifier) {
+    Card(modifier, shape = RoundedCornerShape(17.dp), colors = CardDefaults.cardColors(containerColor = Color.White)) {
+        Column(Modifier.padding(15.dp)) {
+            Text(title, color = Muted, fontSize = 10.sp)
+            Text(value, color = Navy, fontSize = 20.sp, fontWeight = FontWeight.ExtraBold, modifier = Modifier.padding(vertical = 8.dp))
+            Text(detail, color = Muted, fontSize = 8.sp)
+        }
+    }
+}
+
+@Composable
+private fun DriverEmpty(modifier: Modifier, title: String, detail: String) {
+    Column(modifier.fillMaxSize().padding(22.dp)) {
+        Text(title, color = Navy, fontSize = 24.sp, fontWeight = FontWeight.ExtraBold)
+        Spacer(Modifier.height(7.dp))
+        Text(detail, color = Muted, fontSize = 11.sp)
+        Spacer(Modifier.height(25.dp))
+        Card(shape = RoundedCornerShape(20.dp), colors = CardDefaults.cardColors(containerColor = Color.White)) {
+            Column(Modifier.fillMaxWidth().padding(30.dp), horizontalAlignment = Alignment.CenterHorizontally) {
+                Text("🚕", fontSize = 34.sp)
+                Spacer(Modifier.height(10.dp))
+                Text("Backend ချိတ်ဆက်ရန် လိုအပ်သည်", color = Navy, fontSize = 13.sp, fontWeight = FontWeight.Bold)
+                Text("တကယ့်ခရီးစဉ်နှင့် ဝင်ငွေအချက်အလက်များကို ချိတ်ဆက်ပြီးနောက် ပြသပါမည်။", color = Muted, fontSize = 10.sp)
             }
         }
     }
 }
 
 @Composable
-private fun SummaryTile(title: String, value: String, modifier: Modifier = Modifier) {
-    Card(modifier = modifier, shape = RoundedCornerShape(18.dp), colors = CardDefaults.cardColors(containerColor = Color.White)) {
-        Column(modifier = Modifier.padding(16.dp)) {
-            Text(title, color = Color.Gray, fontSize = 12.sp)
-            Text(value, color = Navy, fontSize = 20.sp, fontWeight = FontWeight.Bold)
+private fun DriverProfile(modifier: Modifier, onSetup: () -> Unit) {
+    Column(modifier.fillMaxSize().padding(22.dp), verticalArrangement = Arrangement.spacedBy(12.dp)) {
+        Text("ယာဉ်မောင်းအကောင့်", color = Navy, fontSize = 24.sp, fontWeight = FontWeight.ExtraBold)
+        Card(shape = RoundedCornerShape(20.dp), colors = CardDefaults.cardColors(containerColor = Color.White)) {
+            Row(Modifier.fillMaxWidth().padding(18.dp), verticalAlignment = Alignment.CenterVertically) {
+                Text("👤", fontSize = 33.sp)
+                Spacer(Modifier.width(12.dp))
+                Column {
+                    Text("Driver Profile", color = Navy, fontWeight = FontWeight.Bold)
+                    Text("အကောင့်အတည်ပြုမှု မစတင်ရသေးပါ", color = Muted, fontSize = 10.sp)
+                }
+            }
         }
+        listOf("ကိုယ်ရေးအချက်အလက်", "ယာဉ်အချက်အလက်", "စာရွက်စာတမ်းများ", "အကူအညီနှင့် ပံ့ပိုးမှု").forEach {
+            Card(shape = RoundedCornerShape(14.dp), colors = CardDefaults.cardColors(containerColor = Color.White)) {
+                Row(Modifier.fillMaxWidth().padding(16.dp), verticalAlignment = Alignment.CenterVertically) {
+                    Text(it, color = Navy, fontSize = 12.sp, modifier = Modifier.weight(1f))
+                    Text("›", color = Muted, fontSize = 20.sp)
+                }
+            }
+        }
+        OutlinedButton(onClick = onSetup, modifier = Modifier.fillMaxWidth(), shape = RoundedCornerShape(13.dp)) { Text("အကောင့်စတင်ချိတ်ဆက်ရန်", color = Coral) }
     }
 }
