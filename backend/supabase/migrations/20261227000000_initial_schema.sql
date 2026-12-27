@@ -576,3 +576,87 @@ $$;
 
 revoke all on function public.cancel_passenger_booking(uuid, uuid) from public, anon, authenticated;
 grant execute on function public.cancel_passenger_booking(uuid, uuid) to service_role;
+
+
+-- Create the booking request and its first audit event atomically.
+create or replace function public.create_passenger_booking(
+  p_passenger_id uuid,
+  p_pickup_label text,
+  p_pickup_lat double precision,
+  p_pickup_lng double precision,
+  p_destination_label text,
+  p_destination_lat double precision,
+  p_destination_lng double precision
+)
+returns public.bookings
+language plpgsql
+security invoker
+set search_path = ''
+as $$
+declare
+  v_booking public.bookings%rowtype;
+begin
+  if p_pickup_label is null or length(btrim(p_pickup_label)) = 0
+     or length(p_pickup_label) > 180
+     or p_destination_label is null or length(btrim(p_destination_label)) = 0
+     or length(p_destination_label) > 180 then
+    raise exception 'Valid pickup and destination labels are required';
+  end if;
+
+  insert into public.bookings (
+    passenger_id, pickup_label, pickup_lat, pickup_lng,
+    destination_label, destination_lat, destination_lng, status
+  ) values (
+    p_passenger_id, btrim(p_pickup_label), p_pickup_lat, p_pickup_lng,
+    btrim(p_destination_label), p_destination_lat, p_destination_lng, 'SEARCHING'
+  )
+  returning * into v_booking;
+
+  insert into public.trip_events (booking_id, actor_id, event_type, details)
+  values (v_booking.id, p_passenger_id, 'BOOKING_REQUESTED', '{}'::jsonb);
+
+  return v_booking;
+end;
+$$;
+
+revoke all on function public.create_passenger_booking(uuid, text, double precision, double precision, text, double precision, double precision) from public, anon, authenticated;
+grant execute on function public.create_passenger_booking(uuid, text, double precision, double precision, text, double precision, double precision) to service_role;
+
+
+-- Mark a booking unmatched and record that outcome under the same row lock.
+create or replace function public.mark_booking_no_driver_found(p_booking_id uuid)
+returns public.bookings
+language plpgsql
+security invoker
+set search_path = ''
+as $$
+declare
+  v_booking public.bookings%rowtype;
+begin
+  select * into v_booking
+  from public.bookings
+  where id = p_booking_id
+  for update;
+
+  if not found then
+    raise exception 'Booking not found';
+  end if;
+
+  if v_booking.status <> 'SEARCHING' then
+    return v_booking;
+  end if;
+
+  update public.bookings
+  set status = 'NO_DRIVER_FOUND', updated_at = now()
+  where id = p_booking_id
+  returning * into v_booking;
+
+  insert into public.trip_events (booking_id, actor_id, event_type, details)
+  values (p_booking_id, null, 'NO_DRIVER_FOUND', '{}'::jsonb);
+
+  return v_booking;
+end;
+$$;
+
+revoke all on function public.mark_booking_no_driver_found(uuid) from public, anon, authenticated;
+grant execute on function public.mark_booking_no_driver_found(uuid) to service_role;
