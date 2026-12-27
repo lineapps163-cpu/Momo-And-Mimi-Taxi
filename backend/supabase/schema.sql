@@ -519,3 +519,60 @@ $$;
 
 revoke all on function public.set_driver_availability(uuid, boolean) from public, anon, authenticated;
 grant execute on function public.set_driver_availability(uuid, boolean) to service_role;
+
+
+-- Passenger cancellation and its audit event commit atomically. The booking
+-- row lock serializes cancellation against driver assignment and trip progress.
+create or replace function public.cancel_passenger_booking(
+  p_booking_id uuid,
+  p_passenger_id uuid
+)
+returns public.bookings
+language plpgsql
+security invoker
+set search_path = ''
+as $$
+declare
+  v_booking public.bookings%rowtype;
+  v_previous_status text;
+begin
+  select * into v_booking
+  from public.bookings
+  where id = p_booking_id
+  for update;
+
+  if not found then
+    raise exception 'Booking not found';
+  end if;
+
+  if v_booking.passenger_id is distinct from p_passenger_id then
+    raise exception 'Booking does not belong to this passenger';
+  end if;
+
+  if v_booking.status not in ('SEARCHING', 'DRIVER_ASSIGNED', 'DRIVER_ARRIVING') then
+    raise exception 'Booking can no longer be cancelled';
+  end if;
+
+  v_previous_status := v_booking.status::text;
+
+  update public.bookings
+  set status = 'CANCELLED',
+      cancelled_at = now(),
+      updated_at = now()
+  where id = p_booking_id
+  returning * into v_booking;
+
+  insert into public.trip_events (booking_id, actor_id, event_type, details)
+  values (
+    p_booking_id,
+    p_passenger_id,
+    'CANCELLED',
+    jsonb_build_object('previous_status', v_previous_status)
+  );
+
+  return v_booking;
+end;
+$$;
+
+revoke all on function public.cancel_passenger_booking(uuid, uuid) from public, anon, authenticated;
+grant execute on function public.cancel_passenger_booking(uuid, uuid) to service_role;
