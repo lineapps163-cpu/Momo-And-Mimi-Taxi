@@ -10,6 +10,7 @@ import androidx.activity.compose.rememberLauncherForActivityResult
 import androidx.activity.result.contract.ActivityResultContracts
 import androidx.compose.ui.platform.LocalContext
 import kotlinx.coroutines.launch
+import kotlinx.coroutines.delay
 import org.json.JSONObject
 import androidx.activity.ComponentActivity
 import androidx.activity.compose.setContent
@@ -34,6 +35,27 @@ private val Coral = Color(0xFFFF806E)
 private val Background = Color(0xFFF8F7FB)
 private val Muted = Color(0xFF85879A)
 private val Line = Color(0xFFF0EDF0)
+
+private data class DriverBooking(
+    val id: String,
+    val status: String,
+    val pickup: String,
+    val destination: String,
+    val distanceKm: Double? = null
+)
+
+private fun parseDriverBooking(json: JSONObject?): DriverBooking? {
+    if (json == null) return null
+    val id = json.optString("id")
+    if (id.isBlank() || id == "null") return null
+    return DriverBooking(
+        id = id,
+        status = json.optString("status", "SEARCHING"),
+        pickup = json.optString("pickup_label", "လာယူမည့်နေရာ"),
+        destination = json.optString("destination_label", "သွားမည့်နေရာ"),
+        distanceKm = if (json.has("distance_km")) json.optDouble("distance_km") else null
+    )
+}
 
 class MainActivity : ComponentActivity() {
     override fun onCreate(savedInstanceState: Bundle?) {
