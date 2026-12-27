@@ -390,3 +390,76 @@ begin
     alter publication supabase_realtime add table public.driver_profiles;
   end if;
 end $$;
+
+
+-- Advance a driver's assigned trip and append its audit event atomically.
+-- The Edge Function verifies the caller's Supabase access token first, then
+-- passes that verified user id here. This RPC is service-role only.
+create or replace function public.advance_driver_booking(
+  p_booking_id uuid,
+  p_driver_id uuid,
+  p_next_status public.booking_status
+)
+returns public.bookings
+language plpgsql
+security invoker
+set search_path = ''
+as $$
+declare
+  v_booking public.bookings%rowtype;
+  v_driver public.driver_profiles%rowtype;
+  v_allowed boolean := false;
+begin
+  select * into v_booking
+  from public.bookings
+  where id = p_booking_id
+  for update;
+
+  if not found then
+    raise exception 'Booking not found';
+  end if;
+
+  if v_booking.driver_id is distinct from p_driver_id then
+    raise exception 'Booking is not assigned to this driver';
+  end if;
+
+  select * into v_driver
+  from public.driver_profiles
+  where user_id = p_driver_id;
+
+  if not found or v_driver.review_status <> 'APPROVED' then
+    raise exception 'Approved driver account required';
+  end if;
+
+  v_allowed :=
+    (v_booking.status = 'DRIVER_ASSIGNED' and p_next_status = 'DRIVER_ARRIVING')
+    or (v_booking.status = 'DRIVER_ARRIVING' and p_next_status = 'DRIVER_ARRIVED')
+    or (v_booking.status = 'DRIVER_ARRIVED' and p_next_status = 'TRIP_STARTED')
+    or (v_booking.status = 'TRIP_STARTED' and p_next_status = 'TRIP_COMPLETED');
+
+  if not v_allowed then
+    raise exception 'Invalid trip status transition';
+  end if;
+
+  update public.bookings
+  set status = p_next_status,
+      trip_started_at = case when p_next_status = 'TRIP_STARTED' then now() else trip_started_at end,
+      trip_completed_at = case when p_next_status = 'TRIP_COMPLETED' then now() else trip_completed_at end,
+      updated_at = now()
+  where id = p_booking_id
+  returning * into v_booking;
+
+  insert into public.trip_events (booking_id, actor_id, event_type, details)
+  values (
+    p_booking_id,
+    p_driver_id,
+    p_next_status::text,
+    jsonb_build_object('previous_status', (select b.status::text from public.bookings b where b.id = p_booking_id))
+  );
+
+  return v_booking;
+end;
+$$;
+
+revoke all on function public.advance_driver_booking(uuid, uuid, public.booking_status) from public, anon, authenticated;
+grant execute on function public.advance_driver_booking(uuid, uuid, public.booking_status) to service_role;
