@@ -5,6 +5,7 @@ import android.location.Geocoder
 import androidx.compose.ui.platform.LocalContext
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.launch
+import kotlinx.coroutines.delay
 import kotlinx.coroutines.withContext
 import org.json.JSONObject
 import java.util.Locale
@@ -132,6 +133,41 @@ private fun PassengerApp(session: SupabaseClient.Session?) {
             bookingBusy = false
         }
     }
+
+    LaunchedEffect(bookingId, session?.accessToken) {
+        val activeId = bookingId
+        val activeSession = session
+        if (activeId != null && activeSession != null) {
+            while (true) {
+                when (val result = SupabaseClient.invokeFunction(
+                    "get-passenger-booking", activeSession.accessToken,
+                    JSONObject().put("booking_id", activeId)
+                )) {
+                    is SupabaseClient.Result.Success -> {
+                        val booking = result.value.optJSONObject("booking")
+                        val latestStatus = booking?.optString("status")
+                        if (!latestStatus.isNullOrBlank() && latestStatus != bookingStatus) {
+                            bookingStatus = latestStatus
+                            bookingMessage = when (latestStatus) {
+                                "DRIVER_ASSIGNED" -> "ယာဉ်မောင်းတစ်ဦးက ခရီးစဉ်ကို လက်ခံပြီးပါပြီ။"
+                                "DRIVER_ARRIVING" -> "ယာဉ်မောင်း သင့်ထံ လာနေပါပြီ။"
+                                "DRIVER_ARRIVED" -> "ယာဉ်မောင်း လာယူမည့်နေရာသို့ ရောက်ရှိပါပြီ။"
+                                "TRIP_STARTED" -> "ခရီးစဉ် စတင်နေပါပြီ။"
+                                "TRIP_COMPLETED" -> "ခရီးစဉ် ပြီးဆုံးပါပြီ။"
+                                "NO_DRIVER_FOUND" -> "လက်ရှိတွင် အနီးအနား ယာဉ်မောင်း မတွေ့ပါ။"
+                                "CANCELLED" -> "Booking ကို ပယ်ဖျက်ပြီးပါပြီ။"
+                                else -> "ယာဉ်မောင်းတစ်ဦး လက်ခံရန် စောင့်နေပါသည်။"
+                            }
+                        }
+                        if (latestStatus in listOf("TRIP_COMPLETED", "NO_DRIVER_FOUND", "CANCELLED")) break
+                    }
+                    is SupabaseClient.Result.Failure -> bookingMessage = "ခရီးစဉ်အခြေအနေ ပြန်စစ်မရပါ: " + result.message
+                }
+                delay(8_000)
+            }
+        }
+    }
+
     MaterialTheme(colorScheme = lightColorScheme(primary = Coral, background = Cream, surface = Color.White)) {
         Scaffold(
             containerColor = Cream,
