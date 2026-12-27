@@ -126,6 +126,24 @@ private fun DriverApp(session: SupabaseClient.Session?) {
     }
 
 
+    LaunchedEffect(session?.userId) {
+        val activeSession = session
+        if (activeSession != null) {
+            when (val result = SupabaseClient.invokeFunction("apply-driver", activeSession.accessToken, JSONObject())) {
+                is SupabaseClient.Result.Success -> {
+                    val status = result.value.optJSONObject("driver")?.optString("review_status")
+                    availabilityMessage = when (status) {
+                        "APPROVED" -> "ယာဉ်မောင်းအကောင့် အတည်ပြုပြီးပါပြီ။ GPS ခွင့်ပြုချက်ပေးပြီး Online ဝင်နိုင်ပါသည်။"
+                        "REJECTED" -> "ယာဉ်မောင်းလျှောက်လွှာကို ငြင်းပယ်ထားပါသည်။ Admin ကို ဆက်သွယ်ပါ။"
+                        "SUSPENDED" -> "ယာဉ်မောင်းအကောင့်ကို ယာယီရပ်ဆိုင်းထားပါသည်။"
+                        else -> "ယာဉ်မောင်းလျှောက်လွှာကို လက်ခံရရှိပါပြီ။ Admin အတည်ပြုချက် စောင့်ဆိုင်းပါ။"
+                    }
+                }
+                is SupabaseClient.Result.Failure -> availabilityMessage = "ယာဉ်မောင်းလျှောက်လွှာ: " + result.message
+            }
+        }
+    }
+
     LaunchedEffect(driverOnline, session?.accessToken) {
         val activeSession = session
         if (driverOnline && activeSession != null) {
