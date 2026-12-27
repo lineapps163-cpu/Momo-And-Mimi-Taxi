@@ -2,7 +2,15 @@ package com.momoandmimi.taxi.passenger
 
 import android.os.Bundle
 import android.location.Geocoder
+import android.os.Bundle
 import androidx.compose.ui.platform.LocalContext
+import androidx.compose.ui.viewinterop.AndroidView
+import androidx.lifecycle.Lifecycle
+import androidx.lifecycle.LifecycleEventObserver
+import androidx.lifecycle.compose.LocalLifecycleOwner
+import com.google.android.gms.maps.CameraUpdateFactory
+import com.google.android.gms.maps.MapView
+import com.google.android.gms.maps.model.LatLng
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.launch
 import kotlinx.coroutines.delay
@@ -297,6 +305,59 @@ private fun PassengerHome(
 
 @Composable
 private fun MapPreview() {
+    if (BuildConfig.MAPS_API_KEY.isBlank()) {
+        MapPreviewPlaceholder()
+        return
+    }
+
+    val context = LocalContext.current
+    val lifecycleOwner = LocalLifecycleOwner.current
+    val mapView = remember(context) {
+        MapView(context).apply {
+            onCreate(Bundle())
+            getMapAsync { googleMap ->
+                googleMap.uiSettings.isZoomControlsEnabled = false
+                googleMap.uiSettings.isCompassEnabled = true
+                googleMap.moveCamera(
+                    CameraUpdateFactory.newLatLngZoom(LatLng(16.8661, 96.1951), 13f)
+                )
+            }
+        }
+    }
+
+    DisposableEffect(mapView, lifecycleOwner) {
+        val observer = LifecycleEventObserver { _, event ->
+            when (event) {
+                Lifecycle.Event.ON_START -> mapView.onStart()
+                Lifecycle.Event.ON_RESUME -> mapView.onResume()
+                Lifecycle.Event.ON_PAUSE -> mapView.onPause()
+                Lifecycle.Event.ON_STOP -> mapView.onStop()
+                Lifecycle.Event.ON_DESTROY -> mapView.onDestroy()
+                else -> Unit
+            }
+        }
+        lifecycleOwner.lifecycle.addObserver(observer)
+        onDispose {
+            lifecycleOwner.lifecycle.removeObserver(observer)
+            if (lifecycleOwner.lifecycle.currentState != Lifecycle.State.DESTROYED) {
+                mapView.onPause()
+                mapView.onStop()
+                mapView.onDestroy()
+            }
+        }
+    }
+
+    Card(
+        modifier = Modifier.fillMaxWidth().height(166.dp),
+        shape = RoundedCornerShape(22.dp),
+        colors = CardDefaults.cardColors(containerColor = Lilac)
+    ) {
+        AndroidView(factory = { mapView }, modifier = Modifier.fillMaxSize())
+    }
+}
+
+@Composable
+private fun MapPreviewPlaceholder() {
     Card(modifier = Modifier.fillMaxWidth().height(166.dp), shape = RoundedCornerShape(22.dp), colors = CardDefaults.cardColors(containerColor = Lilac)) {
         Box(Modifier.fillMaxSize()) {
             Canvas(Modifier.fillMaxSize()) {
@@ -324,9 +385,9 @@ private fun MapPreview() {
             Row(Modifier.align(Alignment.TopStart).padding(13.dp).clip(RoundedCornerShape(99.dp)).background(Color.White.copy(alpha = .92f)).padding(horizontal = 10.dp, vertical = 7.dp), verticalAlignment = Alignment.CenterVertically) {
                 Box(Modifier.size(6.dp).clip(CircleShape).background(Color(0xFF42A987)))
                 Spacer(Modifier.width(6.dp))
-                Text("လမ်းကြောင်း Preview · Demo", color = Ink, fontSize = 10.sp, fontWeight = FontWeight.Bold)
+                Text("Google Maps API Key လိုအပ်သည်", color = Ink, fontSize = 10.sp, fontWeight = FontWeight.Bold)
             }
-            Text("လိပ်စာမှ တည်နေရာရှာဖွေမည်", Modifier.align(Alignment.BottomEnd).padding(12.dp), color = Color(0xFF66677D), fontSize = 9.sp)
+            Text("API Key ထည့်ပြီးပါက Yangon Map ပြသမည်", Modifier.align(Alignment.BottomEnd).padding(12.dp), color = Color(0xFF66677D), fontSize = 9.sp)
         }
     }
 }
