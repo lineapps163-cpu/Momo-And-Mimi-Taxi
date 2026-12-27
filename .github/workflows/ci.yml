@@ -16,6 +16,8 @@ jobs:
     runs-on: ubuntu-latest
     steps:
       - uses: actions/checkout@v4
+      - name: Verify initial migration matches the reviewed baseline schema
+        run: diff -u backend/supabase/schema.sql backend/supabase/migrations/20261227000000_initial_schema.sql
       - uses: denoland/setup-deno@v2
         with:
           deno-version: v2.x
