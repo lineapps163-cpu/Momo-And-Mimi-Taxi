@@ -27,7 +27,7 @@ Legend: **Done** = implemented in source and at least build-checked where applic
 
 ## Phase 4 — Driver experience
 - [x] Driver dashboard, trips, earnings, and profile UI.
-- [x] Approved-driver availability endpoint.
+- [x] Approved-driver availability endpoint with an atomic active-trip/offline guard.
 - [x] Validated driver GPS location endpoint.
 - [x] Server-side trip status transition endpoint with atomic database update and audit event.
 - [ ] Driver phone onboarding and verification submission.
