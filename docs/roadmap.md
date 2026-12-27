@@ -1,36 +1,54 @@
 # Development Roadmap
 
+Legend: **Done** = implemented in source and at least build-checked where applicable; **In progress** = foundation exists but integration/testing remains; **Pending** = not implemented.
+
 ## Phase 1 — Repository foundation
-- Establish app and backend workspace structure.
-- Document environment setup and security rules.
-- Add CI checks for formatting, tests, and build validation.
+- [x] Passenger and Driver Android Gradle modules.
+- [x] Next.js Admin Console module.
+- [x] Supabase schema, RLS, and explicit grants.
+- [x] Security, setup, and deployment documentation.
+- [x] GitHub Actions workflow for Admin and Android builds.
 
 ## Phase 2 — Identity and onboarding
-- Passenger phone sign-in and profile.
-- Driver application, vehicle details, and document review workflow.
-- Admin roles and protected dashboard access.
+- [x] Admin email/password sign-in UI and admin allow-list check.
+- [x] Server-side admin driver review endpoint.
+- [ ] Passenger and driver phone OTP sign-in.
+- [ ] Driver application form, vehicle details, and private document upload.
+- [ ] Staff invitation, role management, and MFA enforcement.
 
 ## Phase 3 — Passenger experience
-- Pickup and destination selection.
-- Fare estimate and booking confirmation.
-- Booking status, trip history, cancellation, and support entry point.
+- [x] Passenger home, pickup/destination fields, vehicle selection UI.
+- [x] Activity and profile navigation UI.
+- [x] Authenticated booking creation endpoint.
+- [x] Passenger cancellation endpoint.
+- [ ] Google Maps, GPS pickup pin, places autocomplete, route and ETA.
+- [ ] Server-side fare calculation and booking confirmation UX.
+- [ ] Realtime trip tracking and support workflow.
 
 ## Phase 4 — Driver experience
-- Driver availability controls.
-- Incoming trip requests and accept/decline.
-- Navigation hand-off, trip status controls, and earnings summary.
+- [x] Driver dashboard, trips, earnings, and profile UI.
+- [x] Approved-driver availability endpoint.
+- [x] Validated driver GPS location endpoint.
+- [x] Server-side trip status transition endpoint.
+- [ ] Driver phone onboarding and verification submission.
+- [ ] Android location permission flow and background-safe GPS updates.
+- [ ] Incoming trip offer, accept/decline timer, navigation hand-off, and earnings detail.
 
 ## Phase 5 — Booking and operations backend
-- Server-side fare calculation.
-- Atomic driver assignment and booking state validation.
-- Realtime trip updates and push notifications.
-- Admin service-zone, fare-rule, driver, and booking management.
+- [x] Atomic driver assignment database function.
+- [x] Nearest eligible driver matching using fresh location pings (starter 8 km radius).
+- [x] Admin booking/driver reads and Realtime refresh wiring.
+- [ ] Retry worker when no driver is immediately available.
+- [ ] Admin-managed service zones and matching radius.
+- [ ] Fare rules, route distance, surge policy, and server-side price calculation.
+- [ ] Push notifications and complete realtime passenger/driver trip synchronization.
+- [ ] Admin booking intervention, audit history, and support tools.
 
 ## Phase 6 — Payments and launch readiness
-- Cash collection workflow first.
-- Evaluate local payment providers only after eligibility and integration requirements are confirmed.
-- Privacy policy, terms, support process, monitoring, and release signing.
-- Test on multiple real Android devices and unstable mobile networks.
+- [ ] Cash collection and reconciliation workflow.
+- [ ] Evaluate local payment providers after eligibility and integration requirements are confirmed.
+- [ ] Privacy policy, terms, support process, monitoring, and release signing.
+- [ ] Test on multiple real Android devices and unstable mobile networks.
 
-## Release gate
-No production launch until authentication, access control, booking concurrency, location permissions, notifications, cancellation handling, and end-to-end trip flows have been tested. APK/AAB files must be built and verified separately; this repository setup does not yet produce a release binary.
+## Current release gate
+The repository is an active development scaffold, not a production ride-hailing service. Do not accept real rides until authentication, access control, fare calculation, maps, driver GPS, dispatch retries, notifications, cancellation handling, and end-to-end trip flows have been deployed and tested. Debug APK generation must pass CI first; signed release APK/AAB files require a protected signing key and separate release verification.
