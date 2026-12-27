@@ -64,6 +64,19 @@ Deno.serve(async (request) => {
     auth: { persistSession: false, autoRefreshToken: false },
   });
 
+  const { data: booking, error: createError } = await admin.rpc("create_passenger_booking", {
+    p_passenger_id: authData.user.id,
+    p_pickup_label: pickupLabel,
+    p_pickup_lat: body.pickup_lat,
+    p_pickup_lng: body.pickup_lng,
+    p_destination_label: destinationLabel,
+    p_destination_lat: body.destination_lat,
+    p_destination_lng: body.destination_lng,
+  });
+  if (createError || !booking) {
+    return json({ error: "Unable to create booking request" }, 400);
+  }
+
   // Keep the booking in SEARCHING until a nearby approved driver explicitly accepts it.
   // Driver apps poll get-driver-requests while Online; accept-driver-booking performs
   // the atomic assignment and audit event under the database row locks.
