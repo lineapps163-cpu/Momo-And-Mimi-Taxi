@@ -57,5 +57,6 @@ jobs:
           test "$sdk_status" -eq 0
       - name: Install Android SDK packages
         shell: bash
-        run: "$SDKMANAGER" "platforms;android-35" "build-tools;35.0.0" "platform-tools"
+        run: |
+          "$SDKMANAGER" "platforms;android-35" "build-tools;35.0.0" "platform-tools"
       - run: gradle :apps:passenger-android:assembleDebug :apps:driver-android:assembleDebug
