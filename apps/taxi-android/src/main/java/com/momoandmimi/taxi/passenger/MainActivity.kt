@@ -46,9 +46,8 @@ class MainActivity : ComponentActivity() {
 @Composable
 fun PassengerRoot() {
     var session by remember { mutableStateOf<SupabaseClient.Session?>(null) }
-    var demoMode by remember { mutableStateOf(false) }
-    if (session == null && !demoMode) {
-        PhoneAuthScreen(onAuthenticated = { session = it }, onDemo = { demoMode = true })
+    if (session == null) {
+        PhoneAuthScreen(onAuthenticated = { session = it })
     } else {
         PassengerApp(session)
     }
@@ -79,7 +78,7 @@ private fun PassengerApp(session: SupabaseClient.Session?) {
 
     fun requestBooking() {
         if (session == null) {
-            bookingMessage = "ကားအမှန်တကယ်ခေါ်ရန် ဖုန်း OTP ဖြင့် အကောင့်ဝင်ပါ။ Demo Mode တွင် Booking မတင်နိုင်ပါ။"
+            bookingMessage = "ကားခေါ်ရန် ဖုန်း OTP ဖြင့် အကောင့်ဝင်ပါ။"
             return
         }
         if (pickup.isBlank() || destination.isBlank()) {
