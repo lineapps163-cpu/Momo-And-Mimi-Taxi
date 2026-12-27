@@ -12,6 +12,7 @@ type Driver = {
   user_id: string; review_status: string; is_online: boolean; rating: number;
   completed_trips: number; created_at: string;
 };
+type Passenger = { id: string; display_name: string; phone_e164: string | null; created_at: string };
 type Section = "overview" | "bookings" | "drivers" | "passengers" | "settings";
 
 const nav: { id: Section; label: string; icon: string }[] = [
@@ -39,6 +40,10 @@ function money(value: number | null | undefined) {
   return value == null ? "—" : new Intl.NumberFormat("en-US", { maximumFractionDigits: 0 }).format(value) + " MMK";
 }
 function shortId(value: string) { return value.slice(0, 8).toUpperCase(); }
+function maskPhone(value: string | null) {
+  if (!value) return "—";
+  return value.length > 4 ? value.slice(0, Math.min(4, value.length - 3)) + "•••" + value.slice(-3) : "••••";
+}
 function dateText(value: string) {
   return new Intl.DateTimeFormat("my-MM", { dateStyle: "medium", timeStyle: "short" }).format(new Date(value));
 }
@@ -59,6 +64,7 @@ export default function DashboardPage() {
   const [section, setSection] = useState<Section>("overview");
   const [bookings, setBookings] = useState<Booking[]>([]);
   const [drivers, setDrivers] = useState<Driver[]>([]);
+  const [passengers, setPassengers] = useState<Passenger[]>([]);
   const [passengerCount, setPassengerCount] = useState<number | null>(null);
   const [driverCount, setDriverCount] = useState<number | null>(null);
   const [bookingCount, setBookingCount] = useState<number | null>(null);
@@ -73,18 +79,20 @@ export default function DashboardPage() {
     if (!supabase) return;
     setLoading(true);
     setError("");
-    const [bookingRows, driverRows, passengers, driverTotal, bookingTotal] = await Promise.all([
+    const [bookingRows, driverRows, passengerRows, passengerTotal, driverTotal, bookingTotal] = await Promise.all([
       supabase.from("bookings").select("id,status,pickup_label,destination_label,estimated_fare_mmk,requested_at,passenger_id,driver_id").order("requested_at", { ascending: false }).limit(50),
       supabase.from("driver_profiles").select("user_id,review_status,is_online,rating,completed_trips,created_at").order("created_at", { ascending: false }).limit(50),
+      supabase.from("profiles").select("id,display_name,phone_e164,created_at").order("created_at", { ascending: false }).limit(100),
       supabase.from("profiles").select("id", { count: "exact", head: true }),
       supabase.from("driver_profiles").select("user_id", { count: "exact", head: true }),
       supabase.from("bookings").select("id", { count: "exact", head: true }),
     ]);
-    const firstError = bookingRows.error || driverRows.error || passengers.error || driverTotal.error || bookingTotal.error;
+    const firstError = bookingRows.error || driverRows.error || passengerRows.error || passengerTotal.error || driverTotal.error || bookingTotal.error;
     if (firstError) setError(firstError.message);
     setBookings((bookingRows.data ?? []) as Booking[]);
     setDrivers((driverRows.data ?? []) as Driver[]);
-    setPassengerCount(passengers.count ?? null);
+    setPassengers((passengerRows.data ?? []) as Passenger[]);
+    setPassengerCount(passengerTotal.count ?? null);
     setDriverCount(driverTotal.count ?? null);
     setBookingCount(bookingTotal.count ?? null);
     setUpdatedAt(new Date().toLocaleTimeString());
@@ -156,6 +164,9 @@ export default function DashboardPage() {
   );
   const filteredDrivers = drivers.filter((item) =>
     [item.user_id, item.review_status, item.is_online ? "online" : "offline"].join(" ").toLowerCase().includes(search.toLowerCase())
+  );
+  const filteredPassengers = passengers.filter((item) =>
+    [item.display_name, item.phone_e164 ?? "", item.id].join(" ").toLowerCase().includes(search.toLowerCase())
   );
   const pendingDrivers = drivers.filter((driver) => driver.review_status === "PENDING").length;
   const activeTrips = bookings.filter((booking) => ["DRIVER_ASSIGNED", "DRIVER_ARRIVING", "DRIVER_ARRIVED", "TRIP_STARTED"].includes(booking.status)).length;
@@ -244,7 +255,7 @@ export default function DashboardPage() {
 
           {section === "drivers" && <section className="surface-card full-card"><div className="section-head"><div><h2>ယာဉ်မောင်းစီမံခန့်ခွဲမှု</h2><p>Driver application နှင့် အတည်ပြုမှု</p></div><span className="record-count">{filteredDrivers.length} drivers</span></div><div className="toolbar"><input value={search} onChange={(e) => setSearch(e.target.value)} placeholder="Driver ID သို့မဟုတ် status ဖြင့်ရှာရန်…"/></div><div className="driver-list">{filteredDrivers.map((driver) => <article className="driver-row" key={driver.user_id}><div className="driver-avatar">♙</div><div className="driver-main"><b>Driver {shortId(driver.user_id)}</b><small>{driver.completed_trips} ခရီးစဉ် · ★ {Number(driver.rating || 0).toFixed(1)} · {driver.is_online ? "Online" : "Offline"}</small></div><StatusPill value={driver.review_status}/><div className="driver-actions">{driver.review_status === "PENDING" && <><button className="approve-btn" disabled={busyDriver === driver.user_id} onClick={() => void updateDriver(driver.user_id,"APPROVED")}>Approve</button><button className="reject-btn" disabled={busyDriver === driver.user_id} onClick={() => void updateDriver(driver.user_id,"REJECTED")}>Reject</button></>}{driver.review_status === "APPROVED" && <button className="reject-btn" disabled={busyDriver === driver.user_id} onClick={() => void updateDriver(driver.user_id,"SUSPENDED")}>Suspend</button>}</div></article>)}{!filteredDrivers.length && <div className="empty-state">ယာဉ်မောင်းအချက်အလက် မရှိသေးပါ။</div>}</div></section>}
 
-          {section === "passengers" && <section className="surface-card full-card"><div className="section-head"><div><h2>ခရီးသည်အကောင့်များ</h2><p>ကိုယ်ရေးအချက်အလက်ကို လုံခြုံစွာ ကြည့်ရှုခြင်း</p></div><span className="record-count">{passengerCount ?? "—"} accounts</span></div><div className="empty-state">ခရီးသည် profile အချက်အလက်ကို လက်ရှိအကောင့်၏ ခွင့်ပြုချက်အတိုင်းသာ ဖတ်ရှုနိုင်ပါသည်။ သီးသန့် passenger directory API ကို နောက်အဆင့်တွင် ထည့်သွင်းမည်။</div></section>}
+          {section === "passengers" && <section className="surface-card full-card"><div className="section-head"><div><h2>ခရီးသည်အကောင့်များ</h2><p>လတ်တလော profile ၁၀၀ ခု · ဖုန်းနံပါတ်များကို အကာအကွယ်ပြုထားသည်</p></div><span className="record-count">{passengerCount ?? "—"} accounts</span></div><div className="toolbar"><input value={search} onChange={(e) => setSearch(e.target.value)} placeholder="အမည်၊ ဖုန်း သို့မဟုတ် ID ဖြင့်ရှာရန်…"/></div><div className="table-scroll"><table className="data-table"><thead><tr><th>PASSENGER</th><th>ဖုန်းနံပါတ်</th><th>အကောင့်ဖွင့်ချိန်</th></tr></thead><tbody>{filteredPassengers.map((person) => <tr key={person.id}><td><b>{person.display_name || "အမည်မထည့်ရသေး"}</b><small>{shortId(person.id)}</small></td><td>{maskPhone(person.phone_e164)}</td><td>{dateText(person.created_at)}</td></tr>)}</tbody></table>{!filteredPassengers.length && <div className="empty-state">ခရီးသည် profile မတွေ့ပါ။</div>}</div></section>}
 
           {section === "settings" && <section className="surface-card full-card"><div className="section-head"><div><h2>စနစ်အခြေအနေ</h2><p>ချိတ်ဆက်ထားသောဝန်ဆောင်မှုများ</p></div><span className="record-count">Environment</span></div><div className="system-list"><SystemRow title="Supabase Authentication" detail="Admin session and allow-list" state="Connected"/><SystemRow title="PostgreSQL Data API" detail="RLS-protected operational reads" state="Connected"/><SystemRow title="Realtime" detail="Booking and driver profile updates" state="Subscribed"/><SystemRow title="Google Maps Platform" detail="Map tiles, geocoding, routes" state="Not configured"/><SystemRow title="Firebase Cloud Messaging" detail="Push notifications" state="Not configured"/><SystemRow title="Myanmar payment gateways" detail="Cash-first launch; integrations pending" state="Not configured"/></div><p className="fine-print">Service status သည် ဤ Dashboard မှ စစ်ဆေးနိုင်သော configuration အခြေအနေကိုသာ ဖော်ပြသည်။</p></section>}
           <footer className="page-footer">© 2026 Momo & Mimi Taxi <span>Secure operations · Myanmar</span></footer>
