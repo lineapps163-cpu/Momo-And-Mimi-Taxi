@@ -77,7 +77,10 @@ fun PhoneAuthScreen(onAuthenticated: (SupabaseClient.Session) -> Unit) {
                             busy = false
                             when (result) {
                                 is SupabaseClient.Result.Success -> {
-                                    if (otpSent) result.value?.let(onAuthenticated)
+                                    if (otpSent) result.value?.let { authenticated ->
+                                        SupabaseClient.registerDevicePushToken(authenticated.accessToken)
+                                        onAuthenticated(authenticated)
+                                    }
                                     else { otpSent = true; message = "OTP ပို့ပြီးပါပြီ။ SMS ကို စစ်ဆေးပါ။" }
                                 }
                                 is SupabaseClient.Result.Failure -> message = result.message
