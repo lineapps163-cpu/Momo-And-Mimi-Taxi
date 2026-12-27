@@ -7,7 +7,6 @@ plugins {
 android {
     namespace = "com.momoandmimi.taxi.passenger"
     compileSdk = 35
-
     defaultConfig {
         applicationId = "com.momoandmimi.taxi.passenger"
         minSdk = 24
@@ -15,13 +14,23 @@ android {
         versionCode = 1
         versionName = "0.1.0"
     }
-
-    buildFeatures { compose = true }
+    buildFeatures { compose = true; buildConfig = true }
     compileOptions {
         sourceCompatibility = JavaVersion.VERSION_17
         targetCompatibility = JavaVersion.VERSION_17
     }
     kotlinOptions { jvmTarget = "17" }
+}
+
+fun buildConfigString(value: String): String =
+    "\"" + value.replace("\\", "\\\\").replace("\"", "\\\"") + "\""
+
+val supabaseUrl = providers.gradleProperty("SUPABASE_URL").orNull ?: System.getenv("SUPABASE_URL").orEmpty()
+val supabaseAnonKey = providers.gradleProperty("SUPABASE_ANON_KEY").orNull ?: System.getenv("SUPABASE_ANON_KEY").orEmpty()
+
+android.defaultConfig {
+    buildConfigField("String", "SUPABASE_URL", buildConfigString(supabaseUrl))
+    buildConfigField("String", "SUPABASE_ANON_KEY", buildConfigString(supabaseAnonKey))
 }
 
 dependencies {
@@ -31,5 +40,6 @@ dependencies {
     implementation("androidx.compose.ui:ui-tooling-preview")
     implementation("androidx.compose.material3:material3")
     implementation("androidx.lifecycle:lifecycle-runtime-ktx:2.8.7")
+    implementation("org.jetbrains.kotlinx:kotlinx-coroutines-android:1.9.0")
     debugImplementation("androidx.compose.ui:ui-tooling")
 }
