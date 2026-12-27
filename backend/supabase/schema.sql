@@ -127,6 +127,16 @@ create table public.payments (
   created_at timestamptz not null default now()
 );
 
+create table public.device_push_tokens (
+  id uuid primary key default gen_random_uuid(),
+  user_id uuid not null references auth.users(id) on delete cascade,
+  token text not null unique check (char_length(token) between 32 and 4096),
+  platform text not null default 'android' check (platform in ('android')),
+  created_at timestamptz not null default now(),
+  updated_at timestamptz not null default now()
+);
+create index device_push_tokens_user_idx on public.device_push_tokens(user_id);
+
 create index bookings_passenger_created_idx on public.bookings(passenger_id, created_at desc);
 create index bookings_driver_status_idx on public.bookings(driver_id, status);
 create index bookings_searching_idx on public.bookings(status, requested_at) where status = 'SEARCHING';
@@ -143,6 +153,7 @@ alter table public.bookings enable row level security;
 alter table public.driver_locations enable row level security;
 alter table public.trip_events enable row level security;
 alter table public.payments enable row level security;
+alter table public.device_push_tokens enable row level security;
 
 -- Explicit grants: no anonymous access. RLS policies below restrict rows.
 revoke all on all tables in schema public from anon, authenticated;
@@ -160,12 +171,13 @@ grant insert (
 ) on public.bookings to authenticated;
 grant select, insert, update on public.driver_locations to authenticated;
 grant select on public.trip_events to authenticated;
--- Payment writes are intentionally server-only in the initial release.
+-- Payment writes and push-token writes are intentionally server-only in the initial release.
 grant select on public.payments to authenticated;
+revoke all on public.device_push_tokens from anon, authenticated;
 -- Edge Functions use the server-only service role for privileged operations.
 grant all on public.profiles, public.driver_profiles, public.vehicles,
   public.service_zones, public.fare_rules, public.bookings,
-  public.driver_locations, public.trip_events, public.payments
+  public.driver_locations, public.trip_events, public.payments, public.device_push_tokens
   to service_role;
 
 create policy "profile_read_self" on public.profiles
