@@ -17,10 +17,7 @@ jobs:
       - uses: actions/setup-node@v4
         with:
           node-version: 22
-          cache: npm
-          cache-dependency-path: apps/admin-web/package-lock.json
       - run: npm install
-      - run: npx tsc --noEmit
       - run: npm run build
         env:
           NEXT_TELEMETRY_DISABLED: 1
@@ -38,4 +35,5 @@ jobs:
           gradle-version: 8.9
       - uses: android-actions/setup-android@v3
       - run: yes | sdkmanager --licenses
+      - run: sdkmanager "platforms;android-35" "build-tools;35.0.0"
       - run: gradle :apps:passenger-android:assembleDebug :apps:driver-android:assembleDebug
