@@ -52,7 +52,7 @@ Deno.serve(async (request) => {
 
   if (error || !driver) {
     const message = error?.message ?? "Unable to update availability";
-    const status = /not found/i.test(message) ? 404 : /approved|active trip/i.test(message) ? 403 : 409;
+    const status = /not found/i.test(message) ? 404 : /active trip/i.test(message) ? 409 : /approved/i.test(message) ? 403 : 409;
     return json({ error: message }, status);
   }
 
