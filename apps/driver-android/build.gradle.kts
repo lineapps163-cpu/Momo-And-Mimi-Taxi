@@ -25,8 +25,8 @@ android {
 fun buildConfigString(value: String): String =
     "\"" + value.replace("\\", "\\\\").replace("\"", "\\\"") + "\""
 
-val supabaseUrl = providers.gradleProperty("SUPABASE_URL").orNull ?: System.getenv("SUPABASE_URL").orEmpty()
-val supabaseAnonKey = providers.gradleProperty("SUPABASE_ANON_KEY").orNull ?: System.getenv("SUPABASE_ANON_KEY").orEmpty()
+val supabaseUrl = providers.gradleProperty("SUPABASE_URL").orNull ?: System.getenv("SUPABASE_URL") ?: "https://chthljozyemosoqyshpr.supabase.co"
+val supabaseAnonKey = providers.gradleProperty("SUPABASE_ANON_KEY").orNull ?: System.getenv("SUPABASE_ANON_KEY") ?: "eyJhbGciOiJIUzI1NiIsInR5cCI6IkpXVCJ9.eyJpc3MiOiJzdXBhYmFzZSIsInJlZiI6ImNodGhsam96eWVtb3NvcXlzaHByIiwicm9sZSI6ImFub24iLCJpYXQiOjE3OTgzMzY0NzAsImV4cCI6MjExMzkxMjQ3MH0.rrq_TcfajNkBUf-EMuzxXFRqAqE7h5JMsfQUc4xwl8Y"
 
 android.defaultConfig {
     buildConfigField("String", "SUPABASE_URL", buildConfigString(supabaseUrl))
