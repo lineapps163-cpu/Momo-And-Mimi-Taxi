@@ -18,7 +18,7 @@ import androidx.compose.ui.unit.sp
 import kotlinx.coroutines.launch
 
 @Composable
-fun PhoneAuthScreen(onAuthenticated: (SupabaseClient.Session) -> Unit, onDemo: () -> Unit) {
+fun PhoneAuthScreen(onAuthenticated: (SupabaseClient.Session) -> Unit) {
     var phone by remember { mutableStateOf("+95") }
     var otp by remember { mutableStateOf("") }
     var otpSent by remember { mutableStateOf(false) }
@@ -98,10 +98,6 @@ fun PhoneAuthScreen(onAuthenticated: (SupabaseClient.Session) -> Unit, onDemo: (
             }
         }
         Spacer(Modifier.height(16.dp))
-        if (!SupabaseClient.isConfigured) {
-            Text("Supabase မသတ်မှတ်ရသေးပါ · UI Preview သာ အသုံးပြုနိုင်သည်", color = muted, fontSize = 10.sp)
-            TextButton(onClick = onDemo) { Text("Demo UI ကို ကြည့်မယ်", color = coral, fontWeight = FontWeight.Bold) }
-        }
         Text("ဆက်လက်ဝင်ရောက်ခြင်းဖြင့် ဝန်ဆောင်မှုစည်းမျဉ်းများကို လက်ခံသည်ဟု သတ်မှတ်ပါသည်။", color = muted, fontSize = 9.sp)
     }
 }
