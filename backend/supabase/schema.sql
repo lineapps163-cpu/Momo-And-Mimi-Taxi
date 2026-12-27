@@ -466,3 +466,56 @@ $$;
 
 revoke all on function public.advance_driver_booking(uuid, uuid, public.booking_status) from public, anon, authenticated;
 grant execute on function public.advance_driver_booking(uuid, uuid, public.booking_status) to service_role;
+
+
+-- Availability changes are serialized with driver assignment by locking the
+-- driver profile row. Going offline is rejected while an active trip exists.
+create or replace function public.set_driver_availability(
+  p_driver_id uuid,
+  p_is_online boolean
+)
+returns public.driver_profiles
+language plpgsql
+security invoker
+set search_path = ''
+as $$
+declare
+  v_driver public.driver_profiles%rowtype;
+begin
+  select * into v_driver
+  from public.driver_profiles
+  where user_id = p_driver_id
+  for update;
+
+  if not found then
+    raise exception 'Driver application not found';
+  end if;
+
+  if v_driver.review_status <> 'APPROVED' then
+    raise exception 'Only approved drivers can change availability';
+  end if;
+
+  if not p_is_online and exists (
+    select 1 from public.bookings b
+    where b.driver_id = p_driver_id
+      and b.status in ('DRIVER_ASSIGNED', 'DRIVER_ARRIVING', 'DRIVER_ARRIVED', 'TRIP_STARTED')
+  ) then
+    raise exception 'Complete or resolve the active trip before going offline';
+  end if;
+
+  update public.driver_profiles
+  set is_online = p_is_online,
+      updated_at = now()
+  where user_id = p_driver_id
+  returning * into v_driver;
+
+  if not p_is_online then
+    delete from public.driver_locations where driver_id = p_driver_id;
+  end if;
+
+  return v_driver;
+end;
+$$;
+
+revoke all on function public.set_driver_availability(uuid, boolean) from public, anon, authenticated;
+grant execute on function public.set_driver_availability(uuid, boolean) to service_role;
