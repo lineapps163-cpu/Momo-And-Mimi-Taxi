@@ -64,34 +64,21 @@ Deno.serve(async (request) => {
     auth: { persistSession: false, autoRefreshToken: false },
   });
 
-  // Fare/ETA are not calculated here yet. Driver matching below uses a recent
-  // GPS ping and the database's atomic assignment function.
-  const { data: booking, error: insertError } = await admin
-    .from("bookings")
-    .insert({
-      passenger_id: authData.user.id,
-      pickup_label: pickupLabel,
-      pickup_lat: body.pickup_lat,
-      pickup_lng: body.pickup_lng,
-      destination_label: destinationLabel,
-      destination_lat: body.destination_lat,
-      destination_lng: body.destination_lng,
-      status: "SEARCHING",
-    })
-    .select("id,status,requested_at")
-    .single();
+  // Fare/ETA are not calculated here yet. Create the request and its audit
+  // event in one database transaction before starting driver matching.
+  const { data: booking, error: createError } = await admin.rpc("create_passenger_booking", {
+    p_passenger_id: authData.user.id,
+    p_pickup_label: pickupLabel,
+    p_pickup_lat: body.pickup_lat,
+    p_pickup_lng: body.pickup_lng,
+    p_destination_label: destinationLabel,
+    p_destination_lat: body.destination_lat,
+    p_destination_lng: body.destination_lng,
+  });
 
-  if (insertError || !booking) {
+  if (createError || !booking) {
     return json({ error: "Unable to create booking request" }, 400);
   }
-
-  const { error: eventError } = await admin.from("trip_events").insert({
-    booking_id: booking.id,
-    actor_id: authData.user.id,
-    event_type: "BOOKING_REQUESTED",
-    details: {},
-  });
-  if (eventError) return json({ error: "Booking created, but event logging failed" }, 500);
 
   // Dispatch to the nearest recently-seen, approved, online driver.
   // The database function locks both booking and driver rows and rechecks
@@ -156,10 +143,12 @@ Deno.serve(async (request) => {
   }
 
   if (!assignedBooking) {
-    await admin.from("bookings")
-      .update({ status: "NO_DRIVER_FOUND", updated_at: new Date().toISOString() })
-      .eq("id", booking.id)
-      .eq("status", "SEARCHING");
+    const { error: unmatchedError } = await admin.rpc("mark_booking_no_driver_found", {
+      p_booking_id: booking.id,
+    });
+    if (unmatchedError) {
+      return json({ booking, dispatch: "PENDING", message: "The booking is saved; dispatch status needs a retry." }, 202);
+    }
   }
 
   const { data: finalBooking } = await admin
