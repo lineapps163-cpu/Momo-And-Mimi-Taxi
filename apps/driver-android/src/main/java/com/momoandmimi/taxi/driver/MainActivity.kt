@@ -28,11 +28,23 @@ private val Line = Color(0xFFF0EDF0)
 class MainActivity : ComponentActivity() {
     override fun onCreate(savedInstanceState: Bundle?) {
         super.onCreate(savedInstanceState)
-        setContent { DriverApp() }
+        setContent { DriverRoot() }
     }
 }
 
 @Composable
+
+@Composable
+private fun DriverRoot() {
+    var session by remember { mutableStateOf<SupabaseClient.Session?>(null) }
+    var demoMode by remember { mutableStateOf(false) }
+    if (session == null && !demoMode) {
+        PhoneAuthScreen(onAuthenticated = { session = it }, onDemo = { demoMode = true })
+    } else {
+        DriverApp()
+    }
+}
+
 private fun DriverApp() {
     var tab by remember { mutableIntStateOf(0) }
     var showSetup by remember { mutableStateOf(false) }

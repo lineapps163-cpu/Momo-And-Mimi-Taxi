@@ -31,11 +31,23 @@ private val Lilac = Color(0xFFEDEBFA)
 class MainActivity : ComponentActivity() {
     override fun onCreate(savedInstanceState: Bundle?) {
         super.onCreate(savedInstanceState)
-        setContent { PassengerApp() }
+        setContent { PassengerRoot() }
     }
 }
 
 @Composable
+
+@Composable
+private fun PassengerRoot() {
+    var session by remember { mutableStateOf<SupabaseClient.Session?>(null) }
+    var demoMode by remember { mutableStateOf(false) }
+    if (session == null && !demoMode) {
+        PhoneAuthScreen(onAuthenticated = { session = it }, onDemo = { demoMode = true })
+    } else {
+        PassengerApp()
+    }
+}
+
 private fun PassengerApp() {
     var tab by remember { mutableIntStateOf(0) }
     var pickup by remember { mutableStateOf("") }
