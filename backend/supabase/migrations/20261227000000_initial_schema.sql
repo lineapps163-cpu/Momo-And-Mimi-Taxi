@@ -660,3 +660,62 @@ $$;
 
 revoke all on function public.mark_booking_no_driver_found(uuid) from public, anon, authenticated;
 grant execute on function public.mark_booking_no_driver_found(uuid) to service_role;
+
+
+-- Serialize GPS writes with online/offline changes. This prevents a location
+-- ping racing an offline transition and recreating a stale driver location.
+create or replace function public.upsert_driver_location(
+  p_driver_id uuid,
+  p_latitude double precision,
+  p_longitude double precision,
+  p_heading_degrees real default null,
+  p_accuracy_meters real default null
+)
+returns public.driver_locations
+language plpgsql
+security invoker
+set search_path = ''
+as $$
+declare
+  v_driver public.driver_profiles%rowtype;
+  v_location public.driver_locations%rowtype;
+begin
+  if p_latitude is null or p_latitude not between -90 and 90
+     or p_longitude is null or p_longitude not between -180 and 180
+     or (p_heading_degrees is not null and p_heading_degrees not between 0 and 360)
+     or (p_accuracy_meters is not null and p_accuracy_meters < 0) then
+    raise exception 'Invalid driver location values';
+  end if;
+
+  select * into v_driver
+  from public.driver_profiles
+  where user_id = p_driver_id
+  for update;
+
+  if not found then
+    raise exception 'Driver application not found';
+  end if;
+
+  if v_driver.review_status <> 'APPROVED' or not v_driver.is_online then
+    raise exception 'Approved and online driver account required';
+  end if;
+
+  insert into public.driver_locations (
+    driver_id, latitude, longitude, heading_degrees, accuracy_meters, recorded_at
+  ) values (
+    p_driver_id, p_latitude, p_longitude, p_heading_degrees, p_accuracy_meters, now()
+  )
+  on conflict (driver_id) do update
+  set latitude = excluded.latitude,
+      longitude = excluded.longitude,
+      heading_degrees = excluded.heading_degrees,
+      accuracy_meters = excluded.accuracy_meters,
+      recorded_at = excluded.recorded_at
+  returning * into v_location;
+
+  return v_location;
+end;
+$$;
+
+revoke all on function public.upsert_driver_location(uuid, double precision, double precision, real, real) from public, anon, authenticated;
+grant execute on function public.upsert_driver_location(uuid, double precision, double precision, real, real) to service_role;
