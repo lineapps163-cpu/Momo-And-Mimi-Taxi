@@ -36,8 +36,6 @@ class MainActivity : ComponentActivity() {
 }
 
 @Composable
-
-@Composable
 private fun PassengerRoot() {
     var session by remember { mutableStateOf<SupabaseClient.Session?>(null) }
     var demoMode by remember { mutableStateOf(false) }
@@ -48,6 +46,7 @@ private fun PassengerRoot() {
     }
 }
 
+@Composable
 private fun PassengerApp() {
     var tab by remember { mutableIntStateOf(0) }
     var pickup by remember { mutableStateOf("") }

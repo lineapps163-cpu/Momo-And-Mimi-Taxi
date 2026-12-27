@@ -33,8 +33,6 @@ class MainActivity : ComponentActivity() {
 }
 
 @Composable
-
-@Composable
 private fun DriverRoot() {
     var session by remember { mutableStateOf<SupabaseClient.Session?>(null) }
     var demoMode by remember { mutableStateOf(false) }
@@ -45,6 +43,7 @@ private fun DriverRoot() {
     }
 }
 
+@Composable
 private fun DriverApp() {
     var tab by remember { mutableIntStateOf(0) }
     var showSetup by remember { mutableStateOf(false) }
