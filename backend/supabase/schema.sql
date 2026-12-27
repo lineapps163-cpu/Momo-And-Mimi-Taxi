@@ -1,0 +1,244 @@
+-- Momo & Mimi Taxi baseline schema (review before applying to a real project).
+-- This is a bootstrap SQL script, not an applied migration. Keep all privileged
+-- operations server-side and never put service_role credentials in mobile/web clients.
+
+create extension if not exists pgcrypto;
+
+create type public.booking_status as enum (
+  'SEARCHING',
+  'DRIVER_ASSIGNED',
+  'DRIVER_ARRIVING',
+  'DRIVER_ARRIVED',
+  'TRIP_STARTED',
+  'TRIP_COMPLETED',
+  'PAYMENT_COMPLETED',
+  'CANCELLED',
+  'NO_DRIVER_FOUND',
+  'PAYMENT_FAILED'
+);
+
+create type public.driver_review_status as enum ('PENDING', 'APPROVED', 'REJECTED', 'SUSPENDED');
+
+create table public.profiles (
+  id uuid primary key references auth.users(id) on delete cascade,
+  display_name text not null default '',
+  phone_e164 text,
+  locale text not null default 'my' check (locale in ('my', 'en')),
+  avatar_path text,
+  created_at timestamptz not null default now(),
+  updated_at timestamptz not null default now()
+);
+
+create table public.driver_profiles (
+  user_id uuid primary key references auth.users(id) on delete cascade,
+  review_status public.driver_review_status not null default 'PENDING',
+  is_online boolean not null default false,
+  rating numeric(3,2) not null default 5.00 check (rating between 0 and 5),
+  completed_trips integer not null default 0 check (completed_trips >= 0),
+  created_at timestamptz not null default now(),
+  updated_at timestamptz not null default now()
+);
+
+create table public.vehicles (
+  id uuid primary key default gen_random_uuid(),
+  driver_id uuid not null references public.driver_profiles(user_id) on delete cascade,
+  make text not null,
+  model text not null,
+  color text not null,
+  plate_number text not null,
+  seats smallint not null default 4 check (seats between 1 and 12),
+  created_at timestamptz not null default now(),
+  unique (driver_id, plate_number)
+);
+
+create table public.service_zones (
+  id uuid primary key default gen_random_uuid(),
+  name text not null,
+  city text not null,
+  is_active boolean not null default true,
+  created_at timestamptz not null default now()
+);
+
+create table public.fare_rules (
+  id uuid primary key default gen_random_uuid(),
+  zone_id uuid references public.service_zones(id) on delete restrict,
+  currency char(3) not null default 'MMK' check (currency = 'MMK'),
+  base_fare numeric(12,2) not null check (base_fare >= 0),
+  per_km numeric(12,2) not null check (per_km >= 0),
+  per_minute numeric(12,2) not null default 0 check (per_minute >= 0),
+  minimum_fare numeric(12,2) not null check (minimum_fare >= 0),
+  is_active boolean not null default false,
+  effective_from timestamptz not null default now(),
+  created_at timestamptz not null default now()
+);
+
+create table public.bookings (
+  id uuid primary key default gen_random_uuid(),
+  passenger_id uuid not null references auth.users(id) on delete restrict,
+  driver_id uuid references public.driver_profiles(user_id) on delete set null,
+  zone_id uuid references public.service_zones(id) on delete set null,
+  status public.booking_status not null default 'SEARCHING',
+  pickup_label text not null,
+  pickup_lat double precision not null check (pickup_lat between -90 and 90),
+  pickup_lng double precision not null check (pickup_lng between -180 and 180),
+  destination_label text not null,
+  destination_lat double precision not null check (destination_lat between -90 and 90),
+  destination_lng double precision not null check (destination_lng between -180 and 180),
+  estimated_distance_km numeric(8,2),
+  estimated_duration_minutes integer,
+  estimated_fare_mmk numeric(12,2),
+  final_fare_mmk numeric(12,2),
+  passenger_note text,
+  requested_at timestamptz not null default now(),
+  assigned_at timestamptz,
+  trip_started_at timestamptz,
+  trip_completed_at timestamptz,
+  cancelled_at timestamptz,
+  created_at timestamptz not null default now(),
+  updated_at timestamptz not null default now()
+);
+
+create table public.driver_locations (
+  driver_id uuid primary key references public.driver_profiles(user_id) on delete cascade,
+  latitude double precision not null check (latitude between -90 and 90),
+  longitude double precision not null check (longitude between -180 and 180),
+  heading_degrees real check (heading_degrees is null or heading_degrees between 0 and 360),
+  accuracy_meters real check (accuracy_meters is null or accuracy_meters >= 0),
+  recorded_at timestamptz not null default now()
+);
+
+create table public.trip_events (
+  id uuid primary key default gen_random_uuid(),
+  booking_id uuid not null references public.bookings(id) on delete cascade,
+  actor_id uuid references auth.users(id) on delete set null,
+  event_type text not null,
+  details jsonb not null default '{}'::jsonb,
+  created_at timestamptz not null default now()
+);
+
+create table public.payments (
+  id uuid primary key default gen_random_uuid(),
+  booking_id uuid not null unique references public.bookings(id) on delete restrict,
+  passenger_id uuid not null references auth.users(id) on delete restrict,
+  method text not null default 'CASH' check (method in ('CASH')),
+  amount_mmk numeric(12,2) not null check (amount_mmk >= 0),
+  status text not null default 'PENDING' check (status in ('PENDING', 'COLLECTED', 'FAILED', 'REFUNDED')),
+  collected_at timestamptz,
+  created_at timestamptz not null default now()
+);
+
+create index bookings_passenger_created_idx on public.bookings(passenger_id, created_at desc);
+create index bookings_driver_status_idx on public.bookings(driver_id, status);
+create index bookings_searching_idx on public.bookings(status, requested_at) where status = 'SEARCHING';
+create index driver_locations_recorded_idx on public.driver_locations(recorded_at desc);
+create index trip_events_booking_created_idx on public.trip_events(booking_id, created_at);
+
+-- Enable RLS on every exposed public table.
+alter table public.profiles enable row level security;
+alter table public.driver_profiles enable row level security;
+alter table public.vehicles enable row level security;
+alter table public.service_zones enable row level security;
+alter table public.fare_rules enable row level security;
+alter table public.bookings enable row level security;
+alter table public.driver_locations enable row level security;
+alter table public.trip_events enable row level security;
+alter table public.payments enable row level security;
+
+-- Explicit grants: no anonymous access. RLS policies below restrict rows.
+revoke all on all tables in schema public from anon, authenticated;
+grant select, insert, update on public.profiles to authenticated;
+grant select, insert on public.driver_profiles to authenticated;
+grant select, insert, update on public.vehicles to authenticated;
+grant select on public.service_zones, public.fare_rules to authenticated;
+grant select, insert on public.bookings to authenticated;
+grant select, insert, update on public.driver_locations to authenticated;
+grant select on public.trip_events to authenticated;
+-- Payment writes are intentionally server-only in the initial release.
+grant select on public.payments to authenticated;
+
+create policy "profile_read_self" on public.profiles
+  for select to authenticated using ((select auth.uid()) = id);
+create policy "profile_insert_self" on public.profiles
+  for insert to authenticated with check ((select auth.uid()) = id);
+create policy "profile_update_self" on public.profiles
+  for update to authenticated using ((select auth.uid()) = id)
+  with check ((select auth.uid()) = id);
+
+create policy "driver_profile_read_self" on public.driver_profiles
+  for select to authenticated using ((select auth.uid()) = user_id);
+create policy "driver_profile_apply_self" on public.driver_profiles
+  for insert to authenticated with check ((select auth.uid()) = user_id);
+
+create policy "vehicle_read_owner" on public.vehicles
+  for select to authenticated using ((select auth.uid()) = driver_id);
+create policy "vehicle_insert_owner" on public.vehicles
+  for insert to authenticated with check ((select auth.uid()) = driver_id);
+create policy "vehicle_update_owner" on public.vehicles
+  for update to authenticated using ((select auth.uid()) = driver_id)
+  with check ((select auth.uid()) = driver_id);
+
+create policy "active_zones_read" on public.service_zones
+  for select to authenticated using (is_active);
+create policy "active_fares_read" on public.fare_rules
+  for select to authenticated using (
+    is_active and effective_from <= now()
+  );
+
+create policy "booking_read_passenger_or_driver" on public.bookings
+  for select to authenticated using (
+    passenger_id = (select auth.uid()) or driver_id = (select auth.uid())
+  );
+create policy "passenger_create_booking" on public.bookings
+  for insert to authenticated with check (
+    passenger_id = (select auth.uid())
+    and driver_id is null
+    and status = 'SEARCHING'
+  );
+
+create policy "driver_location_read_authorized" on public.driver_locations
+  for select to authenticated using (
+    driver_id = (select auth.uid())
+    or exists (
+      select 1 from public.bookings b
+      where b.driver_id = driver_locations.driver_id
+        and b.passenger_id = (select auth.uid())
+        and b.status in ('DRIVER_ASSIGNED', 'DRIVER_ARRIVING', 'DRIVER_ARRIVED', 'TRIP_STARTED')
+    )
+  );
+create policy "driver_location_insert_self" on public.driver_locations
+  for insert to authenticated with check (
+    driver_id = (select auth.uid())
+    and exists (
+      select 1 from public.driver_profiles d
+      where d.user_id = (select auth.uid())
+        and d.review_status = 'APPROVED'
+        and d.is_online = true
+    )
+  );
+create policy "driver_location_update_self" on public.driver_locations
+  for update to authenticated using (driver_id = (select auth.uid()))
+  with check (
+    driver_id = (select auth.uid())
+    and exists (
+      select 1 from public.driver_profiles d
+      where d.user_id = (select auth.uid())
+        and d.review_status = 'APPROVED'
+        and d.is_online = true
+    )
+  );
+
+create policy "trip_events_read_participants" on public.trip_events
+  for select to authenticated using (
+    exists (
+      select 1 from public.bookings b
+      where b.id = trip_events.booking_id
+        and (b.passenger_id = (select auth.uid()) or b.driver_id = (select auth.uid()))
+    )
+  );
+
+create policy "payment_read_passenger" on public.payments
+  for select to authenticated using (passenger_id = (select auth.uid()));
+
+-- Do not grant authenticated clients UPDATE on bookings, INSERT on trip_events,
+-- or any write access to payments. Server-side trusted functions must validate
+-- every booking state transition and perform atomic driver assignment.
