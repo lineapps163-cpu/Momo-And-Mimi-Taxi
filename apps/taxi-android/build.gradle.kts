@@ -21,9 +21,12 @@ fun buildConfigString(value: String): String =
     "\"" + value.replace("\\", "\\\\").replace("\"", "\\\"") + "\""
 val supabaseUrl = providers.gradleProperty("SUPABASE_URL").orNull ?: System.getenv("SUPABASE_URL") ?: "https://chthljozyemosoqyshpr.supabase.co"
 val supabaseAnonKey = providers.gradleProperty("SUPABASE_ANON_KEY").orNull ?: System.getenv("SUPABASE_ANON_KEY") ?: "eyJhbGciOiJIUzI1NiIsInR5cCI6IkpXVCJ9.eyJpc3MiOiJzdXBhYmFzZSIsInJlZiI6ImNodGhsam96eWVtb3NvcXlzaHByIiwicm9sZSI6ImFub24iLCJpYXQiOjE3OTgzMzY0NzAsImV4cCI6MjExMzkxMjQ3MH0.rrq_TcfajNkBUf-EMuzxXFRqAqE7h5JMsfQUc4xwl8Y"
+val mapsApiKey = providers.gradleProperty("MAPS_API_KEY").orNull ?: System.getenv("MAPS_API_KEY") ?: ""
 android.defaultConfig {
+    manifestPlaceholders["MAPS_API_KEY"] = mapsApiKey
     buildConfigField("String", "SUPABASE_URL", buildConfigString(supabaseUrl))
     buildConfigField("String", "SUPABASE_ANON_KEY", buildConfigString(supabaseAnonKey))
+    buildConfigField("String", "MAPS_API_KEY", buildConfigString(mapsApiKey))
 }
 dependencies {
     implementation(platform("androidx.compose:compose-bom:2024.12.01"))
@@ -32,7 +35,16 @@ dependencies {
     implementation("androidx.compose.ui:ui-tooling-preview")
     implementation("androidx.compose.material3:material3")
     implementation("androidx.lifecycle:lifecycle-runtime-ktx:2.8.7")
+    implementation("androidx.lifecycle:lifecycle-runtime-compose:2.8.7")
     implementation("org.jetbrains.kotlinx:kotlinx-coroutines-android:1.9.0")
+    implementation("org.jetbrains.kotlinx:kotlinx-coroutines-play-services:1.9.0")
+    implementation(platform("com.google.firebase:firebase-bom:35.3.0"))
+    implementation("com.google.firebase:firebase-messaging")
+    implementation("com.google.android.gms:play-services-maps:20.1.0")
     implementation("androidx.core:core-ktx:1.15.0")
     debugImplementation("androidx.compose.ui:ui-tooling")
+}
+// Firebase is activated only when the private google-services.json is supplied.
+if (file("google-services.json").exists()) {
+    apply(plugin = "com.google.gms.google-services")
 }
